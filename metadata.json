@@ -1,0 +1,6 @@
+{
+  "name": "DoctaDataBI",
+  "description": "Curso de SQL desde cero en 10 módulos. Valor único $15.000 ARS con acceso de por vida.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
