@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import type { LessonItem } from '../lib/lessons';
+import { buildYoutubeNoCookieEmbedUrl } from '../lib/youtube';
 
 interface VideoModalProps {
   lesson: LessonItem | null;
@@ -24,6 +25,14 @@ export function VideoModal({ lesson, onClose, onBuyClick }: VideoModalProps) {
       document.body.style.overflow = previousOverflow;
     };
   }, [lesson, onClose]);
+
+  const embedUrl = useMemo(
+    () =>
+      lesson?.youtubeId
+        ? buildYoutubeNoCookieEmbedUrl(lesson.youtubeId, { enableJsApi: true })
+        : null,
+    [lesson?.youtubeId]
+  );
 
   if (!lesson) return null;
 
@@ -72,10 +81,10 @@ export function VideoModal({ lesson, onClose, onBuyClick }: VideoModalProps) {
         </div>
 
         <div className="relative aspect-video w-full bg-black">
-          {lesson.youtubeId ? (
+          {embedUrl ? (
             <iframe
               className="h-full w-full"
-              src={`https://www.youtube.com/embed/${lesson.youtubeId}?rel=0&modestbranding=1`}
+              src={embedUrl}
               title={lesson.title}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               referrerPolicy="strict-origin-when-cross-origin"

@@ -1,8 +1,13 @@
 import { supabase } from './supabase';
+import { extractYoutubeId } from './youtube';
+
+export { extractYoutubeId } from './youtube';
 
 export interface LessonItem {
   id: string;
   moduleNumber: number;
+  lessonOrder: number;
+  orderIndex: number;
   title: string;
   description: string;
   youtubeId: string | null;
@@ -29,53 +34,30 @@ function toStringValue(value: unknown): string | null {
   return null;
 }
 
-export function extractYoutubeId(raw: string | null): string | null {
-  if (!raw) return null;
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-
-  // Accept plain 11-character YouTube IDs or common YouTube URL formats
-  if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) {
-    return trimmed;
-  }
-
-  try {
-    const parsed = new URL(trimmed);
-    const host = parsed.hostname.replace(/^www\./, '');
-    if (host === 'youtu.be') {
-      const candidate = parsed.pathname.split('/').filter(Boolean)[0];
-      return candidate && /^[a-zA-Z0-9_-]{11}$/.test(candidate) ? candidate : null;
-    }
-    if (host === 'youtube.com' || host === 'm.youtube.com') {
-      const vParam = parsed.searchParams.get('v');
-      if (vParam && /^[a-zA-Z0-9_-]{11}$/.test(vParam)) return vParam;
-      const segments = parsed.pathname.split('/').filter(Boolean);
-      const embedIdx = segments.findIndex((s) => s === 'embed' || s === 'shorts');
-      if (embedIdx !== -1 && segments[embedIdx + 1]) {
-        const candidate = segments[embedIdx + 1];
-        return /^[a-zA-Z0-9_-]{11}$/.test(candidate) ? candidate : null;
-      }
-    }
-  } catch {
-    return null;
-  }
-
-  return /^[a-zA-Z0-9_-]{6,20}$/.test(trimmed) ? trimmed : null;
-}
-
 function normalizeLesson(row: RawLessonRow, fallbackIndex: number): LessonItem {
-  const orderValue =
+  const moduleNumber =
     toNumber(row.module_number) ??
+    toNumber(row.module) ??
     toNumber(row.order_index) ??
     toNumber(row.position) ??
     toNumber(row.sort_order) ??
     fallbackIndex + 1;
 
-  const rawId = row.id ?? row.slug ?? `${orderValue}`;
+  const lessonOrder =
+    toNumber(row.lesson_order) ??
+    toNumber(row.order_index) ??
+    toNumber(row.lesson_number) ??
+    toNumber(row.position) ??
+    toNumber(row.sort_order) ??
+    fallbackIndex + 1;
+
+  const orderIndex = lessonOrder;
+
+  const rawId = row.id ?? row.slug ?? `${moduleNumber}-${lessonOrder}`;
   const title =
     toStringValue(row.title) ??
     toStringValue(row.name) ??
-    `Módulo ${orderValue}`;
+    `Módulo ${moduleNumber}`;
   const description =
     toStringValue(row.description) ??
     toStringValue(row.summary) ??
@@ -103,20 +85,50 @@ function normalizeLesson(row: RawLessonRow, fallbackIndex: number): LessonItem {
 
   return {
     id: String(rawId),
-    moduleNumber: orderValue,
+    moduleNumber,
+    lessonOrder,
+    orderIndex,
     title,
     description,
     youtubeId: extractYoutubeId(rawYoutube),
     duration,
-    isFree: explicitFree !== null ? explicitFree : orderValue <= 3,
+    isFree: explicitFree !== null ? explicitFree : moduleNumber <= 3,
   };
+}
+
+/**
+ * Deduplicates exact duplicate rows (same id, or same module + title + video ID)
+ * so progress counters stay accurate.
+ */
+function deduplicateLessons(items: LessonItem[]): LessonItem[] {
+  const seenIds = new Set<string>();
+  const seenContentKeys = new Set<string>();
+  const unique: LessonItem[] = [];
+
+  for (const item of items) {
+    if (seenIds.has(item.id)) continue;
+
+    const normalizedTitle = item.title.trim().toLowerCase().replace(/\s+/g, ' ');
+    const contentKey = `${item.moduleNumber}::${normalizedTitle}::${item.youtubeId ?? ''}`;
+    if (seenContentKeys.has(contentKey)) continue;
+
+    seenIds.add(item.id);
+    seenContentKeys.add(contentKey);
+    unique.push(item);
+  }
+
+  return unique;
 }
 
 export async function fetchLessons(): Promise<{
   lessons: LessonItem[];
   error: string | null;
 }> {
-  const { data, error } = await supabase.from('lessons').select('*');
+  const { data, error } = await supabase
+    .from('lessons')
+    .select('*')
+    .order('module_number', { ascending: true })
+    .order('lesson_order', { ascending: true });
 
   if (error) {
     return {
@@ -129,9 +141,17 @@ export async function fetchLessons(): Promise<{
   const rows = (Array.isArray(data) ? data : []) as RawLessonRow[];
   const normalized = rows
     .map((row, idx) => normalizeLesson(row, idx))
-    .sort((a, b) => a.moduleNumber - b.moduleNumber);
+    .sort((a, b) => {
+      if (a.moduleNumber !== b.moduleNumber) {
+        return Number(a.moduleNumber) - Number(b.moduleNumber);
+      }
+      if (a.lessonOrder !== b.lessonOrder) {
+        return Number(a.lessonOrder) - Number(b.lessonOrder);
+      }
+      return a.id.localeCompare(b.id, undefined, { numeric: true });
+    });
 
-  return { lessons: normalized, error: null };
+  return { lessons: deduplicateLessons(normalized), error: null };
 }
 
 export async function checkActiveEnrollment(email: string): Promise<{
@@ -158,6 +178,181 @@ export async function checkActiveEnrollment(email: string): Promise<{
   }
 
   return { active: Array.isArray(data) && data.length > 0, error: null };
+}
+
+function getProgressStorageKey(identifier: string): string {
+  return `doctadatabi_completed_lessons_${identifier.trim().toLowerCase()}`;
+}
+
+export function readLocalLessonProgress(userId: string, email: string): string[] {
+  const keys = [
+    userId ? getProgressStorageKey(userId) : null,
+    email ? getProgressStorageKey(email) : null,
+  ].filter((k): k is string => Boolean(k));
+
+  const merged = new Set<string>();
+  for (const key of keys) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        for (const item of parsed) {
+          if (typeof item === 'string' && item.trim().length > 0) {
+            merged.add(item);
+          }
+        }
+      }
+    } catch {
+      // Ignore invalid JSON or storage restrictions
+    }
+  }
+  return Array.from(merged);
+}
+
+function writeLocalLessonProgress(
+  userId: string,
+  email: string,
+  completedIds: string[]
+): void {
+  const payload = JSON.stringify(Array.from(new Set(completedIds)));
+  const key = userId
+    ? getProgressStorageKey(userId)
+    : getProgressStorageKey(email);
+  try {
+    localStorage.setItem(key, payload);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function isMissingProgressTableError(
+  error: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!error) return false;
+  const code = (error.code ?? '').toUpperCase();
+  const message = (error.message ?? '').toLowerCase();
+  return (
+    code === 'PGRST205' ||
+    code === '42P01' ||
+    message.includes('lesson_progress') && message.includes('does not exist') ||
+    message.includes('could not find the table')
+  );
+}
+
+export async function fetchUserLessonProgress(
+  userId: string,
+  email: string
+): Promise<{
+  completedIds: string[];
+  syncedWithSupabase: boolean;
+  missingTable: boolean;
+}> {
+  const localIds = readLocalLessonProgress(userId, email);
+
+  if (!userId) {
+    return {
+      completedIds: localIds,
+      syncedWithSupabase: false,
+      missingTable: false,
+    };
+  }
+
+  const { data, error } = await supabase
+    .from('lesson_progress')
+    .select('lesson_id')
+    .eq('user_id', userId);
+
+  if (error) {
+    return {
+      completedIds: localIds,
+      syncedWithSupabase: false,
+      missingTable: isMissingProgressTableError(error),
+    };
+  }
+
+  const remoteIds = (Array.isArray(data) ? data : [])
+    .map((row) =>
+      row && typeof row === 'object' && 'lesson_id' in row
+        ? String((row as { lesson_id: unknown }).lesson_id)
+        : ''
+    )
+    .filter((id) => id.length > 0);
+
+  // If the student had local progress before migrating to Supabase, keep remote as primary
+  // and union any cached entries? Wait: keeping remote as source of truth ensures unmarking syncs across devices.
+  const resolvedIds =
+    remoteIds.length > 0 || localIds.length === 0 ? remoteIds : localIds;
+
+  writeLocalLessonProgress(userId, email, resolvedIds);
+
+  return {
+    completedIds: resolvedIds,
+    syncedWithSupabase: true,
+    missingTable: false,
+  };
+}
+
+export async function persistLessonProgress(params: {
+  userId: string;
+  email: string;
+  lessonId: string;
+  completed: boolean;
+  nextCompletedIds: string[];
+}): Promise<{
+  syncedWithSupabase: boolean;
+  missingTable: boolean;
+  error: string | null;
+}> {
+  const { userId, email, lessonId, completed, nextCompletedIds } = params;
+
+  // Always update local cache immediately so progress survives refreshes even offline
+  writeLocalLessonProgress(userId, email, nextCompletedIds);
+
+  if (!userId) {
+    return { syncedWithSupabase: false, missingTable: false, error: null };
+  }
+
+  if (completed) {
+    const { error } = await supabase.from('lesson_progress').upsert(
+      {
+        user_id: userId,
+        lesson_id: lessonId,
+        completed_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id,lesson_id' }
+    );
+
+    if (error) {
+      return {
+        syncedWithSupabase: false,
+        missingTable: isMissingProgressTableError(error),
+        error: isMissingProgressTableError(error)
+          ? null
+          : 'Guardamos tu progreso localmente, pero no pudimos sincronizarlo con el servidor.',
+      };
+    }
+
+    return { syncedWithSupabase: true, missingTable: false, error: null };
+  }
+
+  const { error } = await supabase
+    .from('lesson_progress')
+    .delete()
+    .eq('user_id', userId)
+    .eq('lesson_id', lessonId);
+
+  if (error) {
+    return {
+      syncedWithSupabase: false,
+      missingTable: isMissingProgressTableError(error),
+      error: isMissingProgressTableError(error)
+        ? null
+        : 'Actualizamos tu progreso localmente, pero no pudimos sincronizarlo con el servidor.',
+    };
+  }
+
+  return { syncedWithSupabase: true, missingTable: false, error: null };
 }
 
 export function isValidEmail(email: string): boolean {

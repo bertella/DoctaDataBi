@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -18,31 +19,18 @@ import { supabase } from '../lib/supabase';
 import {
   checkActiveEnrollment,
   fetchLessons,
+  fetchUserLessonProgress,
+  persistLessonProgress,
   type LessonItem,
 } from '../lib/lessons';
 import { CheckoutModal } from '../components/CheckoutModal';
-
-function getProgressKey(email: string): string {
-  return `doctadatabi_completed_lessons_${email.trim().toLowerCase()}`;
-}
-
-function readCompletedIds(email: string): string[] {
-  try {
-    const raw = localStorage.getItem(getProgressKey(email));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((item): item is string => typeof item === 'string')
-      : [];
-  } catch {
-    return [];
-  }
-}
+import { YouTubePlayer } from '../components/YouTubePlayer';
 
 export function CampusPage() {
   const navigate = useNavigate();
 
   const [checkingAccess, setCheckingAccess] = useState(true);
+  const [userId, setUserId] = useState<string>('');
   const [userEmail, setUserEmail] = useState<string>('');
   const [isEnrolled, setIsEnrolled] = useState(false);
   const [accessError, setAccessError] = useState<string | null>(null);
@@ -50,13 +38,27 @@ export function CampusPage() {
   const [lessons, setLessons] = useState<LessonItem[]>([]);
   const [lessonsError, setLessonsError] = useState<string | null>(null);
   const [activeLessonId, setActiveLessonId] = useState<string | null>(null);
+
   const [completedIds, setCompletedIds] = useState<string[]>([]);
+  const completedIdsRef = useRef<string[]>([]);
+  const [savingLessonId, setSavingLessonId] = useState<string | null>(null);
+  const [progressNotice, setProgressNotice] = useState<{
+    type: 'success' | 'warning';
+    text: string;
+  } | null>(null);
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [expandedModules, setExpandedModules] = useState<Set<number>>(
+    () => new Set()
+  );
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
-  const loadCampusData = useCallback(async (email: string) => {
+  useEffect(() => {
+    completedIdsRef.current = completedIds;
+  }, [completedIds]);
+
+  const loadCampusData = useCallback(async (uid: string, email: string) => {
     setCheckingAccess(true);
     setAccessError(null);
     setLessonsError(null);
@@ -72,9 +74,15 @@ export function CampusPage() {
     setIsEnrolled(enrollmentResult.active);
 
     if (enrollmentResult.active) {
-      const lessonsResult = await fetchLessons();
+      const [lessonsResult, progressResult] = await Promise.all([
+        fetchLessons(),
+        fetchUserLessonProgress(uid, email),
+      ]);
+
       setLessons(lessonsResult.lessons);
       setLessonsError(lessonsResult.error);
+      setCompletedIds(progressResult.completedIds);
+
       if (lessonsResult.lessons.length > 0) {
         setActiveLessonId((prev) =>
           prev && lessonsResult.lessons.some((l) => l.id === prev)
@@ -82,7 +90,6 @@ export function CampusPage() {
             : lessonsResult.lessons[0].id
         );
       }
-      setCompletedIds(readCompletedIds(email));
     }
 
     setCheckingAccess(false);
@@ -109,9 +116,11 @@ export function CampusPage() {
         return;
       }
 
+      const uid = data.session.user.id;
       const email = data.session.user.email;
+      setUserId(uid);
       setUserEmail(email);
-      await loadCampusData(email);
+      await loadCampusData(uid, email);
     }
 
     void init();
@@ -122,42 +131,150 @@ export function CampusPage() {
     };
   }, [navigate, loadCampusData]);
 
-  const activeIndex = useMemo(
-    () => lessons.findIndex((l) => l.id === activeLessonId),
-    [lessons, activeLessonId]
+  // Group lessons by module_number and explicitly sort each module numerically by lesson_order
+  const moduleGroups = useMemo(() => {
+    const groupsMap = new Map<number, LessonItem[]>();
+    for (const lesson of lessons) {
+      const list = groupsMap.get(lesson.moduleNumber) ?? [];
+      list.push(lesson);
+      groupsMap.set(lesson.moduleNumber, list);
+    }
+
+    return Array.from(groupsMap.entries())
+      .sort(([modA], [modB]) => Number(modA) - Number(modB))
+      .map(([moduleNumber, items]) => {
+        const sortedItems = [...items].sort((a, b) => {
+          const orderDiff = Number(a.lessonOrder) - Number(b.lessonOrder);
+          if (orderDiff !== 0) return orderDiff;
+          return a.id.localeCompare(b.id, undefined, { numeric: true });
+        });
+        const doneCount = sortedItems.filter((l) =>
+          completedIds.includes(l.id)
+        ).length;
+        return {
+          moduleNumber,
+          lessons: sortedItems,
+          total: sortedItems.length,
+          done: doneCount,
+        };
+      });
+  }, [lessons, completedIds]);
+
+  const orderedLessons = useMemo(
+    () => moduleGroups.flatMap((group) => group.lessons),
+    [moduleGroups]
   );
 
-  const activeLesson = activeIndex >= 0 ? lessons[activeIndex] : null;
-  const previousLesson = activeIndex > 0 ? lessons[activeIndex - 1] : null;
+  const activeIndex = useMemo(
+    () => orderedLessons.findIndex((l) => l.id === activeLessonId),
+    [orderedLessons, activeLessonId]
+  );
+
+  const activeLesson = activeIndex >= 0 ? orderedLessons[activeIndex] : null;
+  const previousLesson = activeIndex > 0 ? orderedLessons[activeIndex - 1] : null;
   const nextLesson =
-    activeIndex >= 0 && activeIndex < lessons.length - 1
-      ? lessons[activeIndex + 1]
+    activeIndex >= 0 && activeIndex < orderedLessons.length - 1
+      ? orderedLessons[activeIndex + 1]
       : null;
 
   const completedCount = useMemo(
-    () => lessons.filter((l) => completedIds.includes(l.id)).length,
-    [lessons, completedIds]
+    () => orderedLessons.filter((l) => completedIds.includes(l.id)).length,
+    [orderedLessons, completedIds]
   );
 
   const progressPercent = useMemo(() => {
-    if (lessons.length === 0) return 0;
-    return Math.round((completedCount / lessons.length) * 100);
-  }, [completedCount, lessons.length]);
+    if (orderedLessons.length === 0) return 0;
+    return Math.round((completedCount / orderedLessons.length) * 100);
+  }, [completedCount, orderedLessons.length]);
 
-  function toggleCompleted(lessonId: string) {
-    setCompletedIds((prev) => {
-      const exists = prev.includes(lessonId);
-      const next = exists
-        ? prev.filter((id) => id !== lessonId)
-        : [...prev, lessonId];
-      try {
-        localStorage.setItem(getProgressKey(userEmail), JSON.stringify(next));
-      } catch {
-        // Ignore storage quota errors
+  const activeModuleStat = activeLesson
+    ? moduleGroups.find((g) => g.moduleNumber === activeLesson.moduleNumber) ?? null
+    : null;
+
+  // Keep the module containing the active lesson expanded automatically
+  useEffect(() => {
+    if (!activeLesson) return;
+    setExpandedModules((prev) => {
+      if (prev.has(activeLesson.moduleNumber)) return prev;
+      const next = new Set(prev);
+      next.add(activeLesson.moduleNumber);
+      return next;
+    });
+  }, [activeLesson?.moduleNumber]);
+
+  const toggleModuleAccordion = useCallback((moduleNumber: number) => {
+    setExpandedModules((prev) => {
+      const next = new Set(prev);
+      if (next.has(moduleNumber)) {
+        next.delete(moduleNumber);
+      } else {
+        next.add(moduleNumber);
       }
       return next;
     });
-  }
+  }, []);
+
+  const setLessonCompleted = useCallback(
+    async (
+      lessonId: string,
+      completed: boolean,
+      reason: 'auto' | 'manual'
+    ) => {
+      const current = completedIdsRef.current;
+      const alreadyDone = current.includes(lessonId);
+      if (completed && alreadyDone && reason === 'auto') return;
+
+      const nextIds = completed
+        ? alreadyDone
+          ? current
+          : [...current, lessonId]
+        : current.filter((id) => id !== lessonId);
+
+      completedIdsRef.current = nextIds;
+      setCompletedIds(nextIds);
+      setSavingLessonId(lessonId);
+
+      const result = await persistLessonProgress({
+        userId,
+        email: userEmail,
+        lessonId,
+        completed,
+        nextCompletedIds: nextIds,
+      });
+
+      setSavingLessonId(null);
+
+      if (result.error) {
+        setProgressNotice({ type: 'warning', text: result.error });
+        return;
+      }
+
+      if (completed && reason === 'auto') {
+        setProgressNotice({
+          type: 'success',
+          text: 'Clase completada automáticamente al finalizar el video.',
+        });
+      } else {
+        setProgressNotice(null);
+      }
+    },
+    [userId, userEmail]
+  );
+
+  const handleVideoEnded = useCallback(
+    (lessonId: string) => {
+      void setLessonCompleted(lessonId, true, 'auto');
+    },
+    [setLessonCompleted]
+  );
+
+  const handleToggleCompleted = useCallback(
+    (lessonId: string) => {
+      const isCurrentlyDone = completedIdsRef.current.includes(lessonId);
+      void setLessonCompleted(lessonId, !isCurrentlyDone, 'manual');
+    },
+    [setLessonCompleted]
+  );
 
   async function handleSignOut() {
     setSigningOut(true);
@@ -167,6 +284,7 @@ export function CampusPage() {
 
   function selectLesson(id: string) {
     setActiveLessonId(id);
+    setProgressNotice(null);
     setSidebarOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -182,6 +300,10 @@ export function CampusPage() {
     );
   }
 
+  const isActiveLessonDone = activeLesson
+    ? completedIds.includes(activeLesson.id)
+    : false;
+
   return (
     <div className="flex min-h-screen flex-col bg-[#0B1120] text-slate-100">
       {/* Campus Top Bar */}
@@ -192,10 +314,16 @@ export function CampusPage() {
               <button
                 type="button"
                 onClick={() => setSidebarOpen((prev) => !prev)}
-                aria-label={sidebarOpen ? 'Cerrar lista de clases' : 'Abrir lista de clases'}
+                aria-label={
+                  sidebarOpen ? 'Cerrar lista de clases' : 'Abrir lista de clases'
+                }
                 className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-300 transition-colors hover:bg-slate-800 hover:text-white lg:hidden"
               >
-                {sidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+                {sidebarOpen ? (
+                  <X className="h-5 w-5" />
+                ) : (
+                  <Menu className="h-5 w-5" />
+                )}
               </button>
             )}
             <Link
@@ -259,7 +387,7 @@ export function CampusPage() {
             <div className="mt-7 flex flex-col gap-3 sm:flex-row">
               <button
                 type="button"
-                onClick={() => void loadCampusData(userEmail)}
+                onClick={() => void loadCampusData(userId, userEmail)}
                 className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 px-5 py-3 text-sm font-medium text-slate-100 transition-colors hover:border-slate-500 hover:text-white whitespace-nowrap"
               >
                 <RefreshCw className="h-4 w-4" />
@@ -289,7 +417,7 @@ export function CampusPage() {
             <p className="mt-2 text-sm text-slate-400">{lessonsError}</p>
             <button
               type="button"
-              onClick={() => void loadCampusData(userEmail)}
+              onClick={() => void loadCampusData(userId, userEmail)}
               className="mt-5 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-500"
             >
               <RefreshCw className="h-4 w-4" />
@@ -347,70 +475,132 @@ export function CampusPage() {
 
             <nav
               aria-label="Lista de módulos"
-              className="flex-1 overflow-y-auto divide-y divide-slate-800/60"
+              className="flex-1 overflow-y-auto"
             >
-              {lessons.map((lesson) => {
-                const isActive = lesson.id === activeLesson?.id;
-                const isDone = completedIds.includes(lesson.id);
+              {moduleGroups.map((group) => {
+                const isExpanded = expandedModules.has(group.moduleNumber);
+                const isModuleComplete =
+                  group.total > 0 && group.done === group.total;
+                const panelId = `campus-module-panel-${group.moduleNumber}`;
 
                 return (
-                  <button
-                    key={lesson.id}
-                    type="button"
-                    onClick={() => selectLesson(lesson.id)}
-                    className={`flex w-full items-start gap-3.5 px-5 py-4 text-left transition-colors ${
-                      isActive
-                        ? 'bg-indigo-500/12 text-white'
-                        : 'text-slate-300 hover:bg-slate-800/40'
-                    }`}
+                  <div
+                    key={group.moduleNumber}
+                    className="border-b border-slate-800/80 last:border-b-0"
                   >
-                    <span
-                      className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs ${
-                        isDone
-                          ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
-                          : isActive
-                            ? 'border-indigo-400 bg-indigo-500/20 text-indigo-300'
-                            : 'border-slate-700 text-slate-400'
-                      }`}
+                    <button
+                      type="button"
+                      aria-expanded={isExpanded}
+                      aria-controls={panelId}
+                      onClick={() => toggleModuleAccordion(group.moduleNumber)}
+                      className="flex w-full items-center justify-between gap-3 bg-[#111827]/70 px-5 py-3.5 text-left transition-colors hover:bg-[#151f32]"
                     >
-                      {isDone ? (
-                        <Check className="h-3.5 w-3.5" />
-                      ) : isActive ? (
-                        <Play className="h-3 w-3 fill-current" />
-                      ) : (
-                        <span className="font-mono text-[11px] tabular-nums">
-                          {lesson.moduleNumber}
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <ChevronDown
+                          className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
+                            isExpanded ? 'rotate-180 text-indigo-400' : ''
+                          }`}
+                        />
+                        <span className="truncate text-sm font-semibold tracking-tight text-slate-100">
+                          Módulo {String(group.moduleNumber).padStart(2, '0')}
                         </span>
-                      )}
-                    </span>
-
-                    <div className="min-w-0 flex-1">
-                      <p
-                        className={`text-sm font-medium leading-snug ${
-                          isActive ? 'text-white' : 'text-slate-200'
-                        }`}
-                      >
-                        {lesson.title}
-                      </p>
-                      <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
-                        <span className="font-mono tabular-nums">
-                          Módulo {String(lesson.moduleNumber).padStart(2, '0')}
-                        </span>
-                        {lesson.duration && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="tabular-nums">{lesson.duration}</span>
-                          </>
-                        )}
-                        {lesson.isFree && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span className="text-emerald-400">Gratis</span>
-                          </>
-                        )}
                       </div>
-                    </div>
-                  </button>
+
+                      <div className="flex items-center gap-2 text-xs shrink-0">
+                        <span className="text-slate-500 tabular-nums">
+                          {group.total} {group.total === 1 ? 'clase' : 'clases'}
+                        </span>
+                        <span aria-hidden="true" className="text-slate-700">
+                          ·
+                        </span>
+                        <span
+                          className={`font-mono font-medium tabular-nums ${
+                            isModuleComplete
+                              ? 'text-emerald-400'
+                              : 'text-slate-400'
+                          }`}
+                        >
+                          {group.done}/{group.total}
+                        </span>
+                      </div>
+                    </button>
+
+                    {isExpanded && (
+                      <div
+                        id={panelId}
+                        className="divide-y divide-slate-800/50 border-t border-slate-800/50"
+                      >
+                        {group.lessons.map((lesson) => {
+                          const isActive = lesson.id === activeLesson?.id;
+                          const isDone = completedIds.includes(lesson.id);
+
+                          return (
+                            <button
+                              key={lesson.id}
+                              type="button"
+                              onClick={() => selectLesson(lesson.id)}
+                              className={`flex w-full items-start gap-3.5 px-5 py-3.5 text-left transition-colors ${
+                                isActive
+                                  ? 'bg-indigo-500/12 text-white'
+                                  : 'text-slate-300 hover:bg-slate-800/40'
+                              }`}
+                            >
+                              <span
+                                className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs ${
+                                  isDone
+                                    ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
+                                    : isActive
+                                      ? 'border-indigo-400 bg-indigo-500/20 text-indigo-300'
+                                      : 'border-slate-700 text-slate-400'
+                                }`}
+                              >
+                                {isDone ? (
+                                  <Check className="h-3.5 w-3.5" />
+                                ) : isActive ? (
+                                  <Play className="h-3 w-3 fill-current" />
+                                ) : (
+                                  <span className="font-mono text-[11px] tabular-nums">
+                                    {lesson.lessonOrder}
+                                  </span>
+                                )}
+                              </span>
+
+                              <div className="min-w-0 flex-1">
+                                <p
+                                  className={`text-sm font-medium leading-snug ${
+                                    isActive ? 'text-white' : 'text-slate-200'
+                                  }`}
+                                >
+                                  {lesson.title}
+                                </p>
+                                <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
+                                  <span className="font-mono tabular-nums">
+                                    Clase {lesson.lessonOrder}
+                                  </span>
+                                  {lesson.duration && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="tabular-nums">
+                                        {lesson.duration}
+                                      </span>
+                                    </>
+                                  )}
+                                  {lesson.isFree && (
+                                    <>
+                                      <span aria-hidden="true">·</span>
+                                      <span className="text-emerald-400">
+                                        Gratis
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 );
               })}
             </nav>
@@ -420,37 +610,48 @@ export function CampusPage() {
           <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
             {activeLesson ? (
               <div className="mx-auto max-w-4xl">
-                <div className="overflow-hidden rounded-xl border border-slate-800 bg-black shadow-xl">
-                  <div className="relative aspect-video w-full">
-                    {activeLesson.youtubeId ? (
-                      <iframe
-                        key={activeLesson.youtubeId}
-                        className="h-full w-full"
-                        src={`https://www.youtube.com/embed/${activeLesson.youtubeId}?rel=0&modestbranding=1`}
-                        title={activeLesson.title}
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                        referrerPolicy="strict-origin-when-cross-origin"
-                        allowFullScreen
-                      />
+                <YouTubePlayer
+                  videoIdOrUrl={activeLesson.youtubeId}
+                  title={activeLesson.title}
+                  isCompleted={isActiveLessonDone}
+                  onEnded={() => handleVideoEnded(activeLesson.id)}
+                  onManualMarkCompleted={() =>
+                    void setLessonCompleted(activeLesson.id, true, 'manual')
+                  }
+                />
+
+                {progressNotice && (
+                  <div
+                    role="status"
+                    className={`mt-4 flex items-center gap-2.5 rounded-lg border px-4 py-2.5 text-sm ${
+                      progressNotice.type === 'success'
+                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-100'
+                        : 'border-amber-500/30 bg-amber-500/10 text-amber-100'
+                    }`}
+                  >
+                    {progressNotice.type === 'success' ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
                     ) : (
-                      <div className="flex h-full flex-col items-center justify-center bg-[#111827] px-6 text-center text-slate-400">
-                        <p className="text-base font-medium text-slate-200">
-                          Esta clase todavía no tiene video asignado
-                        </p>
-                        <p className="mt-1 text-sm">
-                          Cuando el video esté cargado en YouTube aparecerá automáticamente acá.
-                        </p>
-                      </div>
+                      <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
                     )}
+                    <span>{progressNotice.text}</span>
                   </div>
-                </div>
+                )}
 
                 <div className="mt-6 flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 text-xs text-slate-400">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
                       <span className="font-mono text-indigo-400 tabular-nums">
                         Módulo {String(activeLesson.moduleNumber).padStart(2, '0')}
                       </span>
+                      {activeModuleStat && activeModuleStat.total > 1 && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular-nums">
+                            {activeModuleStat.done}/{activeModuleStat.total} vistas en este módulo
+                          </span>
+                        </>
+                      )}
                       {activeLesson.duration && (
                         <>
                           <span aria-hidden="true">·</span>
@@ -471,18 +672,23 @@ export function CampusPage() {
 
                   <button
                     type="button"
-                    onClick={() => toggleCompleted(activeLesson.id)}
-                    className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors whitespace-nowrap ${
-                      completedIds.includes(activeLesson.id)
+                    disabled={savingLessonId === activeLesson.id}
+                    onClick={() => handleToggleCompleted(activeLesson.id)}
+                    className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-70 whitespace-nowrap ${
+                      isActiveLessonDone
                         ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
                         : 'bg-indigo-600 text-white hover:bg-indigo-500'
                     }`}
                   >
-                    <CheckCircle2 className="h-4 w-4" />
+                    {savingLessonId === activeLesson.id ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="h-4 w-4" />
+                    )}
                     <span>
-                      {completedIds.includes(activeLesson.id)
-                        ? 'Clase completada'
-                        : 'Marcar como completada'}
+                      {isActiveLessonDone
+                        ? 'Vista · Completada'
+                        : 'Marcar como vista'}
                     </span>
                   </button>
                 </div>
@@ -501,7 +707,7 @@ export function CampusPage() {
                       className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-[#111827] px-4 py-2.5 text-sm font-medium text-slate-200 transition-colors hover:border-slate-600 hover:text-white"
                     >
                       <ChevronLeft className="h-4 w-4 shrink-0" />
-                      <span className="truncate max-w-[220px]">
+                      <span className="max-w-[220px] truncate">
                         Anterior: {previousLesson.title}
                       </span>
                     </button>
@@ -515,7 +721,7 @@ export function CampusPage() {
                       onClick={() => selectLesson(nextLesson.id)}
                       className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 bg-[#111827] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:border-indigo-500/70 hover:bg-indigo-500/10"
                     >
-                      <span className="truncate max-w-[220px]">
+                      <span className="max-w-[220px] truncate">
                         Siguiente: {nextLesson.title}
                       </span>
                       <ChevronRight className="h-4 w-4 shrink-0" />
