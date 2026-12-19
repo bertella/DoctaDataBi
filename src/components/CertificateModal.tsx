@@ -88,22 +88,94 @@ function renderCertificateCanvas(params: {
   ctx.lineWidth = 2;
   ctx.strokeRect(92, 96, width - 184, height - 192);
 
-  // Ascending BI brand icon centered at top
-  const iconX = width / 2 - 150;
-  const iconY = 162;
-  ctx.fillStyle = '#0F172A';
-  ctx.fillRect(iconX, iconY + 24, 12, 20);
-  ctx.fillStyle = '#0A66C2';
-  ctx.fillRect(iconX + 18, iconY + 12, 12, 32);
-  ctx.fillStyle = '#057642';
-  ctx.fillRect(iconX + 36, iconY, 12, 44);
+  // DoctaDataBI fanned emblem centered at top
+  const iconX = width / 2 - 166;
+  const iconY = 152;
+  const badgeSize = 62;
+  const scale = badgeSize / 40;
+
+  ctx.save();
+  ctx.translate(iconX, iconY);
+  ctx.scale(scale, scale);
+
+  // Rounded dark navy badge
+  ctx.fillStyle = '#0E1C2D';
+  ctx.beginPath();
+  ctx.roundRect(0, 0, 40, 40, 9);
+  ctx.fill();
+
+  const petals: Array<{
+    angle: number;
+    len: number;
+    stops: Array<[number, string]>;
+  }> = [
+    {
+      angle: 56,
+      len: 21.2,
+      stops: [
+        [0, '#F59E0B'],
+        [0.65, '#EA580C'],
+        [1, '#C2410C'],
+      ],
+    },
+    {
+      angle: 38,
+      len: 21.6,
+      stops: [
+        [0, '#FBBF24'],
+        [0.55, '#F97316'],
+        [1, '#DC2626'],
+      ],
+    },
+    {
+      angle: 19,
+      len: 22.2,
+      stops: [
+        [0, '#FCD34D'],
+        [0.5, '#FB923C'],
+        [1, '#EA580C'],
+      ],
+    },
+    {
+      angle: 1,
+      len: 23.0,
+      stops: [
+        [0, '#FDE047'],
+        [0.38, '#F59E0B'],
+        [0.78, '#F97316'],
+        [1, '#DC2626'],
+      ],
+    },
+  ];
+
+  ctx.translate(29.8, 29.2);
+  for (const petal of petals) {
+    ctx.save();
+    ctx.rotate((petal.angle * Math.PI) / 180);
+    const grad = ctx.createLinearGradient(-petal.len, 0, 2.5, 7.2);
+    for (const [offset, color] of petal.stops) {
+      grad.addColorStop(offset, color);
+    }
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-petal.len, 0);
+    ctx.bezierCurveTo(-petal.len + 1.2, 4.3, -17.2, 7.2, -11.6, 7.2);
+    ctx.lineTo(-1.4, 7.2);
+    ctx.bezierCurveTo(2.0, 7.2, 3.2, 4.4, 2.4, 1.2);
+    ctx.bezierCurveTo(2.0, 0.2, 1.2, 0, 0, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
 
   // Multi-tone DoctaDataBI wordmark
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   ctx.font = '800 44px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
-  let cursorX = iconX + 64;
-  const wordY = iconY + 24;
+  let cursorX = iconX + badgeSize + 18;
+  const wordY = iconY + badgeSize / 2 + 2;
 
   ctx.fillStyle = '#0F172A';
   ctx.fillText('Docta', cursorX, wordY);
