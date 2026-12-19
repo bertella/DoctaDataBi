@@ -1,18 +1,26 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   AlertCircle,
+  Award,
+  BookOpen,
   Check,
   CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
+  Database,
+  Download,
+  ExternalLink,
+  FileCode2,
   Loader2,
   LogOut,
   Menu,
   Play,
   RefreshCw,
+  Table2,
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -25,6 +33,212 @@ import {
 } from '../lib/lessons';
 import { CheckoutModal } from '../components/CheckoutModal';
 import { YouTubePlayer } from '../components/YouTubePlayer';
+import { BrandWordmark } from '../components/BrandWordmark';
+import { CertificateModal } from '../components/CertificateModal';
+import { TiendaDerDiagram } from '../components/TiendaDerDiagram';
+import { buildYoutubeNoCookieEmbedUrl } from '../lib/youtube';
+import {
+  TIENDA_MYSQL_INSERT_FILENAME,
+  TIENDA_MYSQL_INSERT_SCRIPT,
+  TIENDA_MYSQL_INSERT_URL,
+  TIENDA_MYSQL_SCRIPT_FILENAME,
+  TIENDA_MYSQL_SCRIPT_URL,
+  TIENDA_MYSQL_SQL_SCRIPT,
+} from '../lib/tiendaMysqlScript';
+
+const WORKBENCH_CANVA_EMBED_URL =
+  'https://www.canva.com/design/DAHeLjMgiec/2QJGvzxiGWYCQYUunfu3YA/view?embed';
+const WORKBENCH_CANVA_PUBLIC_URL = 'https://canva.link/2635gq4l9sap4wb';
+const CREATE_INSERT_VIDEO_URL =
+  'https://youtu.be/-n44Klubfb0?si=qMoC9npXQflguQTe';
+const CREATE_INSERT_VIDEO_EMBED_URL =
+  buildYoutubeNoCookieEmbedUrl(CREATE_INSERT_VIDEO_URL, {
+    enableJsApi: false,
+  }) ?? 'https://www.youtube-nocookie.com/embed/-n44Klubfb0?rel=0&modestbranding=1';
+
+const MYSQL_DOWNLOAD_LINKS = [
+  {
+    title: 'MySQL Workbench (Windows / macOS / Linux)',
+    description:
+      'Interfaz visual oficial (MSI para Windows, DMG para macOS Intel y Apple Silicon) para ejecutar consultas y gestionar tus bases.',
+    href: 'https://dev.mysql.com/downloads/workbench/',
+  },
+  {
+    title: 'MySQL Installer para Windows (todo en uno)',
+    description:
+      'Opción más cómoda en Windows: te permite instalar MySQL Server y MySQL Workbench desde un solo asistente.',
+    href: 'https://dev.mysql.com/downloads/installer/',
+  },
+  {
+    title: 'MySQL Community Server',
+    description:
+      'Motor de base de datos oficial para macOS (DMG), Windows y Linux si necesitás instalar el servidor por separado.',
+    href: 'https://dev.mysql.com/downloads/mysql/',
+  },
+  {
+    title: 'Centro de descargas oficiales de MySQL',
+    description:
+      'Listado completo de instaladores y versiones comunitarias gratuitas en dev.mysql.com.',
+    href: 'https://dev.mysql.com/downloads/',
+  },
+];
+
+type CampusSection =
+  | 'lesson'
+  | 'workbench-setup'
+  | 'database-guide'
+  | 'sql-script'
+  | 'insert-script';
+
+const METHODOLOGY_STEPS = [
+  {
+    number: '01',
+    title: 'Creás el entorno desde cero',
+    description:
+      'Cargás la base tienda_mysql en MySQL Workbench tabla por tabla, con los datos de ejemplo ya incluidos para empezar a practicar enseguida.',
+  },
+  {
+    number: '02',
+    title: 'Entendés cada tabla y relación',
+    description:
+      'Recorrés cómo se conectan productos, categorías, clientes, empleados, pedidos, reseñas y etiquetas antes de avanzar con consultas complejas.',
+  },
+  {
+    number: '03',
+    title: 'Resolvés consultas reales',
+    description:
+      'Aplicás cada concepto del curso directamente sobre tienda_mysql: filtros, JOINs, agrupaciones, subconsultas y métricas de negocio.',
+  },
+];
+
+const TIENDA_MYSQL_TABLES = [
+  {
+    name: 'categorias',
+    relation: 'Jerarquía · autorreferencia',
+    description:
+      'Almacena las categorías de productos (Electrónica, Ropa, Hogar...). Cada categoría puede tener una categoría padre, lo que permite crear una jerarquía de categorías. Por ejemplo, "Smartphones" es una subcategoría de "Electrónica".',
+  },
+  {
+    name: 'productos',
+    relation: 'N:1 con categorias',
+    description:
+      'Contiene el catálogo de productos con su nombre, precio, stock y la categoría a la que pertenecen. Cada producto está asociado a exactamente una categoría.',
+  },
+  {
+    name: 'clientes',
+    relation: 'Email único',
+    description:
+      'Guarda la información de los clientes: nombre, email, teléfono y dirección. El email es único para cada cliente.',
+  },
+  {
+    name: 'empleados',
+    relation: 'Jerarquía · supervisor',
+    description:
+      'Almacena los datos de los empleados de la tienda. Incluye una referencia al supervisor de cada empleado, lo que permite crear una jerarquía organizacional. Un empleado puede supervisar a otros empleados.',
+  },
+  {
+    name: 'pedidos',
+    relation: 'Conecta clientes y empleados',
+    description:
+      'Registra cada pedido realizado por un cliente. Incluye la fecha, el estado del pedido (pendiente, procesando, enviado, entregado o cancelado), el total y el empleado que gestionó el pedido.',
+  },
+  {
+    name: 'detalle_pedidos',
+    relation: 'Intermedia · N:M',
+    description:
+      'Es la tabla intermedia que conecta pedidos con productos. Cada fila representa un producto dentro de un pedido, con la cantidad solicitada y el precio unitario en el momento de la compra.',
+  },
+  {
+    name: 'resenas',
+    relation: 'Puntuación 1 a 5',
+    description:
+      'Almacena las valoraciones que los clientes dejan sobre los productos, con una puntuación del 1 al 5 y un comentario opcional.',
+  },
+  {
+    name: 'etiquetas_producto',
+    relation: 'Etiquetas libres · N:M',
+    description:
+      'Permite asignar etiquetas libres a los productos (como "oferta", "novedad", "más vendido"), creando una relación muchos-a-muchos entre productos y sus etiquetas.',
+  },
+];
+
+const WORKBENCH_RUN_STEPS = [
+  {
+    step: '1',
+    title: 'Abrí MySQL Workbench 9.2 y conectate',
+    description:
+      'Iniciá MySQL Workbench 9.2 e ingresá a tu conexión local (por ejemplo, Local instance MySQL). Te va a pedir la contraseña que configuraste al instalar MySQL Server.',
+  },
+  {
+    step: '2',
+    title: 'Descargá o copiá el script SQL',
+    description:
+      'Hacé clic en “Descargar script (.sql)” para guardar el archivo tienda_mysql.sql en tu computadora, o usá “Copiar script” si preferís pegarlo directo.',
+  },
+  {
+    step: '3',
+    title: 'Abrí el archivo en una pestaña SQL',
+    description:
+      'Desde el menú superior andá a File → Open SQL Script... y seleccioná tienda_mysql.sql. Si lo copiaste, creá una pestaña nueva con File → New Query Tab y pegalo ahí.',
+  },
+  {
+    step: '4',
+    title: 'Ejecutá todo el script completo',
+    description:
+      'Asegurate de no tener ninguna línea seleccionada y hacé clic en el ícono del rayo (Execute) de la barra superior, o presioná Ctrl + Shift + Enter (en macOS: Cmd + Shift + Return).',
+  },
+  {
+    step: '5',
+    title: 'Verificá el resultado en Action Output',
+    description:
+      'En el panel inferior Action Output revisá que DROP DATABASE IF EXISTS, CREATE DATABASE, USE y cada CREATE TABLE aparezcan con tilde verde. Si hay un error, leé el mensaje en rojo de esa fila.',
+  },
+  {
+    step: '6',
+    title: 'Actualizá el panel de Schemas',
+    description:
+      'En la columna izquierda, dentro de Schemas, presioná el ícono de actualizar (las dos flechas circulares). Vas a ver tienda_mysql y, al desplegar Tables, las 8 tablas creadas.',
+  },
+];
+
+const WORKBENCH_INSERT_STEPS = [
+  {
+    step: '1',
+    title: 'Confirmá que ya creaste las tablas',
+    description:
+      'Antes de cargar los datos, asegurate de haber ejecutado el script tienda_mysql.sql (el paso anterior) y de ver las 8 tablas dentro del schema tienda_mysql.',
+  },
+  {
+    step: '2',
+    title: 'Seleccioná tienda_mysql como base activa',
+    description:
+      'En el panel izquierdo Schemas, hacé doble clic sobre tienda_mysql hasta que quede en negrita. Así MySQL Workbench 9.2 sabe en qué base insertar las filas.',
+  },
+  {
+    step: '3',
+    title: 'Descargá o copiá el script de INSERT',
+    description:
+      'Hacé clic en “Descargar script (.sql)” para guardar insert_tienda_mysql.sql en tu computadora, o usá “Copiar script” para pegarlo directo en el editor.',
+  },
+  {
+    step: '4',
+    title: 'Abrilo en una nueva pestaña SQL',
+    description:
+      'Andá a File → Open SQL Script... y elegí insert_tienda_mysql.sql. Si lo copiaste, abrí una pestaña nueva con File → New Query Tab y pegalo (podés agregar USE tienda_mysql; arriba si preferís).',
+  },
+  {
+    step: '5',
+    title: 'Ejecutalo completo en orden',
+    description:
+      'Sin texto seleccionado, hacé clic en el ícono del rayo (Execute) o presioná Ctrl + Shift + Enter (en macOS: Cmd + Shift + Return) para que corran los 9 bloques INSERT respetando los IDs.',
+  },
+  {
+    step: '6',
+    title: 'Comprobá los datos cargados',
+    description:
+      'En Action Output las 9 ejecuciones deben mostrar tilde verde. Podés correr SELECT COUNT(*) FROM productos; para verificar que devuelve 30 productos.',
+  },
+];
 
 export function CampusPage() {
   const navigate = useNavigate();
@@ -51,7 +265,12 @@ export function CampusPage() {
   const [expandedModules, setExpandedModules] = useState<Set<number>>(
     () => new Set()
   );
+  const [materialsExpanded, setMaterialsExpanded] = useState(false);
+  const [activeSection, setActiveSection] = useState<CampusSection>('lesson');
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [certificateOpen, setCertificateOpen] = useState(false);
+  const [scriptCopied, setScriptCopied] = useState(false);
+  const [insertCopied, setInsertCopied] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
@@ -191,16 +410,10 @@ export function CampusPage() {
     ? moduleGroups.find((g) => g.moduleNumber === activeLesson.moduleNumber) ?? null
     : null;
 
-  // Keep the module containing the active lesson expanded automatically
-  useEffect(() => {
-    if (!activeLesson) return;
-    setExpandedModules((prev) => {
-      if (prev.has(activeLesson.moduleNumber)) return prev;
-      const next = new Set(prev);
-      next.add(activeLesson.moduleNumber);
-      return next;
-    });
-  }, [activeLesson?.moduleNumber]);
+  const hasModuleThree = useMemo(
+    () => moduleGroups.some((group) => group.moduleNumber === 3),
+    [moduleGroups]
+  );
 
   const toggleModuleAccordion = useCallback((moduleNumber: number) => {
     setExpandedModules((prev) => {
@@ -283,17 +496,256 @@ export function CampusPage() {
   }
 
   function selectLesson(id: string) {
+    setActiveSection('lesson');
     setActiveLessonId(id);
     setProgressNotice(null);
     setSidebarOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  function selectWorkbenchSetup() {
+    setActiveSection('workbench-setup');
+    setProgressNotice(null);
+    setSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function selectDatabaseGuide() {
+    setActiveSection('database-guide');
+    setProgressNotice(null);
+    setSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function selectSqlScript() {
+    setActiveSection('sql-script');
+    setProgressNotice(null);
+    setSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function selectInsertScript() {
+    setActiveSection('insert-script');
+    setProgressNotice(null);
+    setSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function copyTextToClipboard(text: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+    }
+  }
+
+  async function handleCopySqlScript() {
+    await copyTextToClipboard(TIENDA_MYSQL_SQL_SCRIPT);
+    setScriptCopied(true);
+    window.setTimeout(() => setScriptCopied(false), 2500);
+  }
+
+  async function handleCopyInsertScript() {
+    await copyTextToClipboard(TIENDA_MYSQL_INSERT_SCRIPT);
+    setInsertCopied(true);
+    window.setTimeout(() => setInsertCopied(false), 2500);
+  }
+
+  function renderMaterialsAccordion() {
+    const isMaterialActive =
+      activeSection === 'workbench-setup' ||
+      activeSection === 'database-guide' ||
+      activeSection === 'sql-script' ||
+      activeSection === 'insert-script';
+    const panelId = 'campus-materials-panel';
+
+    return (
+      <div className="border-b border-[#E0DFDC]">
+        <button
+          type="button"
+          aria-expanded={materialsExpanded}
+          aria-controls={panelId}
+          onClick={() => setMaterialsExpanded((prev) => !prev)}
+          className="flex w-full items-center justify-between gap-3 bg-[#FAF9F7] px-5 py-3.5 text-left transition-colors hover:bg-[#F1EFEA]"
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-[#5E5E5E] transition-transform duration-200 ${
+                materialsExpanded ? 'rotate-180 text-[#0A66C2]' : ''
+              }`}
+            />
+            <span
+              className={`truncate text-sm font-bold tracking-tight ${
+                isMaterialActive ? 'text-[#0A66C2]' : 'text-[#191919]'
+              }`}
+            >
+              Materiales del curso
+            </span>
+          </div>
+
+          <span className="shrink-0 text-xs text-[#5E5E5E] tabular-nums">
+            4 guías
+          </span>
+        </button>
+
+        {materialsExpanded && (
+          <div
+            id={panelId}
+            className="divide-y divide-[#ECEBE7] border-t border-[#E0DFDC] bg-white"
+          >
+            <button
+              type="button"
+              onClick={selectWorkbenchSetup}
+              className={`flex w-full items-start gap-3.5 px-5 py-3.5 text-left transition-colors ${
+                activeSection === 'workbench-setup'
+                  ? 'bg-[#EAF3FC] text-[#004182]'
+                  : 'bg-white text-[#191919] hover:bg-[#F8F7F4]'
+              }`}
+            >
+              <span
+                className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                  activeSection === 'workbench-setup'
+                    ? 'bg-[#0A66C2] text-white'
+                    : 'bg-[#EAF3FC] text-[#0A66C2]'
+                }`}
+              >
+                <Database className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p
+                  className={`text-sm font-semibold leading-snug ${
+                    activeSection === 'workbench-setup'
+                      ? 'text-[#004182]'
+                      : 'text-[#191919]'
+                  }`}
+                >
+                  Instalación de MySQL Workbench
+                </p>
+                <p className="mt-0.5 text-xs text-[#5E5E5E]">
+                  Guía en video y enlaces de descarga
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={selectDatabaseGuide}
+              className={`flex w-full items-start gap-3.5 px-5 py-3.5 text-left transition-colors ${
+                activeSection === 'database-guide'
+                  ? 'bg-[#EAF3FC] text-[#004182]'
+                  : 'bg-white text-[#191919] hover:bg-[#F8F7F4]'
+              }`}
+            >
+              <span
+                className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                  activeSection === 'database-guide'
+                    ? 'bg-[#057642] text-white'
+                    : 'bg-emerald-50 text-[#057642]'
+                }`}
+              >
+                <BookOpen className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p
+                  className={`text-sm font-semibold leading-snug ${
+                    activeSection === 'database-guide'
+                      ? 'text-[#004182]'
+                      : 'text-[#191919]'
+                  }`}
+                >
+                  Metodología y base tienda_mysql
+                </p>
+                <p className="mt-0.5 text-xs text-[#5E5E5E]">
+                  DER y 8 tablas
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={selectSqlScript}
+              className={`flex w-full items-start gap-3.5 px-5 py-3.5 text-left transition-colors ${
+                activeSection === 'sql-script'
+                  ? 'bg-[#EAF3FC] text-[#004182]'
+                  : 'bg-white text-[#191919] hover:bg-[#F8F7F4]'
+              }`}
+            >
+              <span
+                className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                  activeSection === 'sql-script'
+                    ? 'bg-[#0F172A] text-white'
+                    : 'bg-slate-100 text-[#0F172A]'
+                }`}
+              >
+                <FileCode2 className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p
+                  className={`text-sm font-semibold leading-snug ${
+                    activeSection === 'sql-script'
+                      ? 'text-[#004182]'
+                      : 'text-[#191919]'
+                  }`}
+                >
+                  Script SQL tienda_mysql.sql
+                </p>
+                <p className="mt-0.5 text-xs text-[#5E5E5E]">
+                  Descarga y guía para Workbench 9.2
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={selectInsertScript}
+              className={`flex w-full items-start gap-3.5 px-5 py-3.5 text-left transition-colors ${
+                activeSection === 'insert-script'
+                  ? 'bg-[#EAF3FC] text-[#004182]'
+                  : 'bg-white text-[#191919] hover:bg-[#F8F7F4]'
+              }`}
+            >
+              <span
+                className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
+                  activeSection === 'insert-script'
+                    ? 'bg-[#057642] text-white'
+                    : 'bg-emerald-50 text-[#057642]'
+                }`}
+              >
+                <Table2 className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p
+                  className={`text-sm font-semibold leading-snug ${
+                    activeSection === 'insert-script'
+                      ? 'text-[#004182]'
+                      : 'text-[#191919]'
+                  }`}
+                >
+                  Script INSERT de datos
+                </p>
+                <p className="mt-0.5 text-xs text-[#5E5E5E]">
+                  Carga inicial y guía de ejecución
+                </p>
+              </div>
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (checkingAccess) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0B1120] text-slate-300">
+      <div className="flex min-h-screen items-center justify-center bg-[#F4F2EE] text-[#5E5E5E]">
         <div className="flex items-center gap-3 text-sm">
-          <Loader2 className="h-5 w-5 animate-spin text-indigo-400" />
+          <Loader2 className="h-5 w-5 animate-spin text-[#0A66C2]" />
           <span>Cargando tu campus...</span>
         </div>
       </div>
@@ -305,9 +757,9 @@ export function CampusPage() {
     : false;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#0B1120] text-slate-100">
+    <div className="flex min-h-screen flex-col bg-[#F4F2EE] text-[#191919]">
       {/* Campus Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#0B1120]/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#E0DFDC] bg-white">
         <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             {isEnrolled && (
@@ -317,7 +769,7 @@ export function CampusPage() {
                 aria-label={
                   sidebarOpen ? 'Cerrar lista de clases' : 'Abrir lista de clases'
                 }
-                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-300 transition-colors hover:bg-slate-800 hover:text-white lg:hidden"
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#5E5E5E] transition-colors hover:bg-[#F4F2EE] hover:text-[#191919] lg:hidden"
               >
                 {sidebarOpen ? (
                   <X className="h-5 w-5" />
@@ -326,33 +778,30 @@ export function CampusPage() {
                 )}
               </button>
             )}
-            <Link
-              to="/"
-              className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
-            >
-              DoctaDataBI
+            <Link to="/" className="whitespace-nowrap shrink-0">
+              <BrandWordmark size="md" />
             </Link>
           </div>
 
           <div className="flex items-center gap-4 shrink-0">
             {isEnrolled && lessons.length > 0 && (
-              <div className="hidden items-center gap-3 text-xs text-slate-400 sm:flex">
+              <div className="hidden items-center gap-3 text-xs text-[#5E5E5E] sm:flex">
                 <span className="tabular-nums">
                   {completedCount} de {lessons.length} completadas
                 </span>
-                <span className="font-mono font-semibold text-emerald-400 tabular-nums">
+                <span className="font-mono font-semibold text-[#057642] tabular-nums">
                   {progressPercent}%
                 </span>
               </div>
             )}
-            <span className="hidden max-w-[200px] truncate text-xs text-slate-400 md:inline">
+            <span className="hidden max-w-[200px] truncate text-xs text-[#5E5E5E] md:inline">
               {userEmail}
             </span>
             <button
               type="button"
               onClick={() => void handleSignOut()}
               disabled={signingOut}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-700 px-3.5 py-2 text-xs font-medium text-slate-200 transition-colors hover:border-slate-500 hover:text-white disabled:opacity-60 whitespace-nowrap"
+              className="inline-flex items-center gap-2 rounded-full border border-[#BDBCB8] bg-white px-4 py-1.5 text-xs font-semibold text-[#191919] transition-colors hover:bg-[#F4F2EE] disabled:opacity-60 whitespace-nowrap"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>Cerrar sesión</span>
@@ -364,8 +813,8 @@ export function CampusPage() {
       {/* Non-enrolled or Error state */}
       {!isEnrolled ? (
         <main className="flex flex-1 items-center justify-center px-5 py-14 sm:px-6">
-          <div className="w-full max-w-lg rounded-2xl border border-slate-800 bg-[#111827] p-7 sm:p-9">
-            <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-amber-500/15 text-amber-400">
+          <div className="w-full max-w-lg rounded-xl border border-[#E0DFDC] bg-white p-7 shadow-sm sm:p-9">
+            <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
               {accessError ? (
                 <AlertCircle className="h-5 w-5" />
               ) : (
@@ -373,12 +822,12 @@ export function CampusPage() {
               )}
             </div>
 
-            <h1 className="mt-5 text-2xl font-bold tracking-tight text-white">
+            <h1 className="mt-5 text-2xl font-bold tracking-tight text-[#191919]">
               {accessError
                 ? 'No pudimos verificar tu acceso'
                 : 'Tu compra todavía se está procesando'}
             </h1>
-            <p className="mt-2.5 text-sm leading-relaxed text-slate-300">
+            <p className="mt-2.5 text-sm leading-relaxed text-[#5E5E5E]">
               {accessError
                 ? accessError
                 : `No encontramos una inscripción activa para ${userEmail}. Si ya pagaste en Mercado Pago, aguardá un minuto y volvé a verificar.`}
@@ -388,7 +837,7 @@ export function CampusPage() {
               <button
                 type="button"
                 onClick={() => void loadCampusData(userId, userEmail)}
-                className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 px-5 py-3 text-sm font-medium text-slate-100 transition-colors hover:border-slate-500 hover:text-white whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#BDBCB8] bg-white px-5 py-2.5 text-sm font-semibold text-[#191919] transition-colors hover:bg-[#F4F2EE] whitespace-nowrap"
               >
                 <RefreshCw className="h-4 w-4" />
                 <span>Volver a verificar</span>
@@ -396,29 +845,29 @@ export function CampusPage() {
               <button
                 type="button"
                 onClick={() => setCheckoutOpen(true)}
-                className="inline-flex items-center justify-center rounded-lg bg-indigo-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-indigo-500 whitespace-nowrap"
+                className="inline-flex items-center justify-center rounded-full bg-[#0A66C2] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#004182] whitespace-nowrap"
               >
                 Comprar acceso ($15.000 ARS)
               </button>
             </div>
 
-            <p className="mt-5 text-xs text-slate-400">
+            <p className="mt-5 text-xs text-[#5E5E5E]">
               ¿Compraste con otro correo electrónico? Cerrá sesión e ingresá con el email que usaste en Mercado Pago.
             </p>
           </div>
         </main>
       ) : lessonsError ? (
         <main className="flex flex-1 items-center justify-center px-5 py-14 sm:px-6">
-          <div className="w-full max-w-lg rounded-2xl border border-slate-800 bg-[#111827] p-7">
-            <AlertCircle className="h-6 w-6 text-amber-400" />
-            <h1 className="mt-4 text-xl font-bold text-white">
+          <div className="w-full max-w-lg rounded-xl border border-[#E0DFDC] bg-white p-7 shadow-sm">
+            <AlertCircle className="h-6 w-6 text-amber-600" />
+            <h1 className="mt-4 text-xl font-bold text-[#191919]">
               Error al cargar las clases
             </h1>
-            <p className="mt-2 text-sm text-slate-400">{lessonsError}</p>
+            <p className="mt-2 text-sm text-[#5E5E5E]">{lessonsError}</p>
             <button
               type="button"
               onClick={() => void loadCampusData(userId, userEmail)}
-              className="mt-5 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-500"
+              className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#0A66C2] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#004182]"
             >
               <RefreshCw className="h-4 w-4" />
               <span>Reintentar</span>
@@ -431,43 +880,43 @@ export function CampusPage() {
           {/* Mobile backdrop */}
           {sidebarOpen && (
             <div
-              className="fixed inset-0 z-30 bg-black/70 lg:hidden"
+              className="fixed inset-0 z-30 bg-[#191919]/40 lg:hidden"
               onClick={() => setSidebarOpen(false)}
             />
           )}
 
           {/* Sidebar */}
           <aside
-            className={`fixed inset-y-0 left-0 z-40 flex w-80 max-w-[85vw] flex-col border-r border-slate-800/80 bg-[#0D1424] transition-transform duration-200 lg:static lg:z-auto lg:w-[340px] lg:translate-x-0 ${
+            className={`fixed inset-y-0 left-0 z-40 flex w-80 max-w-[85vw] flex-col border-r border-[#E0DFDC] bg-white transition-transform duration-200 lg:static lg:z-auto lg:w-[340px] lg:translate-x-0 ${
               sidebarOpen ? 'translate-x-0' : '-translate-x-full'
             }`}
           >
-            <div className="border-b border-slate-800/80 p-5">
+            <div className="border-b border-[#E0DFDC] p-5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-white">
+                <h2 className="text-sm font-bold text-[#191919]">
                   Módulos del curso
                 </h2>
                 <button
                   type="button"
                   onClick={() => setSidebarOpen(false)}
                   aria-label="Cerrar menú lateral"
-                  className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-white lg:hidden"
+                  className="rounded-full p-1 text-[#5E5E5E] hover:bg-[#F4F2EE] hover:text-[#191919] lg:hidden"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
-              <div className="mt-3 flex items-center justify-between text-xs text-slate-400">
+              <div className="mt-3 flex items-center justify-between text-xs text-[#5E5E5E]">
                 <span className="tabular-nums">
                   {completedCount} de {lessons.length} clases vistas
                 </span>
-                <span className="font-mono font-medium text-emerald-400 tabular-nums">
+                <span className="font-mono font-semibold text-[#057642] tabular-nums">
                   {progressPercent}%
                 </span>
               </div>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#E8E6E1]">
                 <div
-                  className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                  className="h-full rounded-full bg-[#057642] transition-all duration-300"
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
@@ -484,132 +933,713 @@ export function CampusPage() {
                 const panelId = `campus-module-panel-${group.moduleNumber}`;
 
                 return (
-                  <div
-                    key={group.moduleNumber}
-                    className="border-b border-slate-800/80 last:border-b-0"
-                  >
-                    <button
-                      type="button"
-                      aria-expanded={isExpanded}
-                      aria-controls={panelId}
-                      onClick={() => toggleModuleAccordion(group.moduleNumber)}
-                      className="flex w-full items-center justify-between gap-3 bg-[#111827]/70 px-5 py-3.5 text-left transition-colors hover:bg-[#151f32]"
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <ChevronDown
-                          className={`h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${
-                            isExpanded ? 'rotate-180 text-indigo-400' : ''
-                          }`}
-                        />
-                        <span className="truncate text-sm font-semibold tracking-tight text-slate-100">
-                          Módulo {String(group.moduleNumber).padStart(2, '0')}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2 text-xs shrink-0">
-                        <span className="text-slate-500 tabular-nums">
-                          {group.total} {group.total === 1 ? 'clase' : 'clases'}
-                        </span>
-                        <span aria-hidden="true" className="text-slate-700">
-                          ·
-                        </span>
-                        <span
-                          className={`font-mono font-medium tabular-nums ${
-                            isModuleComplete
-                              ? 'text-emerald-400'
-                              : 'text-slate-400'
-                          }`}
-                        >
-                          {group.done}/{group.total}
-                        </span>
-                      </div>
-                    </button>
-
-                    {isExpanded && (
-                      <div
-                        id={panelId}
-                        className="divide-y divide-slate-800/50 border-t border-slate-800/50"
+                  <Fragment key={group.moduleNumber}>
+                    <div className="border-b border-[#E0DFDC] last:border-b-0">
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded}
+                        aria-controls={panelId}
+                        onClick={() => toggleModuleAccordion(group.moduleNumber)}
+                        className="flex w-full items-center justify-between gap-3 bg-[#FAF9F7] px-5 py-3.5 text-left transition-colors hover:bg-[#F1EFEA]"
                       >
-                        {group.lessons.map((lesson) => {
-                          const isActive = lesson.id === activeLesson?.id;
-                          const isDone = completedIds.includes(lesson.id);
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <ChevronDown
+                            className={`h-4 w-4 shrink-0 text-[#5E5E5E] transition-transform duration-200 ${
+                              isExpanded ? 'rotate-180 text-[#0A66C2]' : ''
+                            }`}
+                          />
+                          <span className="truncate text-sm font-bold tracking-tight text-[#191919]">
+                            Módulo {String(group.moduleNumber).padStart(2, '0')}
+                          </span>
+                        </div>
 
-                          return (
-                            <button
-                              key={lesson.id}
-                              type="button"
-                              onClick={() => selectLesson(lesson.id)}
-                              className={`flex w-full items-start gap-3.5 px-5 py-3.5 text-left transition-colors ${
-                                isActive
-                                  ? 'bg-indigo-500/12 text-white'
-                                  : 'text-slate-300 hover:bg-slate-800/40'
-                              }`}
-                            >
-                              <span
-                                className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs ${
-                                  isDone
-                                    ? 'border-emerald-500 bg-emerald-500/20 text-emerald-300'
-                                    : isActive
-                                      ? 'border-indigo-400 bg-indigo-500/20 text-indigo-300'
-                                      : 'border-slate-700 text-slate-400'
+                        <div className="flex items-center gap-2 text-xs shrink-0">
+                          <span className="text-[#5E5E5E] tabular-nums">
+                            {group.total} {group.total === 1 ? 'clase' : 'clases'}
+                          </span>
+                          <span aria-hidden="true" className="text-[#BDBCB8]">
+                            ·
+                          </span>
+                          <span
+                            className={`font-mono font-semibold tabular-nums ${
+                              isModuleComplete
+                                ? 'text-[#057642]'
+                                : 'text-[#5E5E5E]'
+                            }`}
+                          >
+                            {group.done}/{group.total}
+                          </span>
+                        </div>
+                      </button>
+
+                      {isExpanded && (
+                        <div
+                          id={panelId}
+                          className="divide-y divide-[#ECEBE7] border-t border-[#E0DFDC] bg-white"
+                        >
+                          {group.lessons.map((lesson) => {
+                            const isActive =
+                              activeSection === 'lesson' &&
+                              lesson.id === activeLesson?.id;
+                            const isDone = completedIds.includes(lesson.id);
+
+                            return (
+                              <button
+                                key={lesson.id}
+                                type="button"
+                                onClick={() => selectLesson(lesson.id)}
+                                className={`flex w-full items-start gap-3.5 px-5 py-3.5 text-left transition-colors ${
+                                  isActive
+                                    ? 'bg-[#EAF3FC] text-[#191919]'
+                                    : 'text-[#333333] hover:bg-[#F8F7F4]'
                                 }`}
                               >
-                                {isDone ? (
-                                  <Check className="h-3.5 w-3.5" />
-                                ) : isActive ? (
-                                  <Play className="h-3 w-3 fill-current" />
-                                ) : (
-                                  <span className="font-mono text-[11px] tabular-nums">
-                                    {lesson.lessonOrder}
-                                  </span>
-                                )}
-                              </span>
-
-                              <div className="min-w-0 flex-1">
-                                <p
-                                  className={`text-sm font-medium leading-snug ${
-                                    isActive ? 'text-white' : 'text-slate-200'
+                                <span
+                                  className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs ${
+                                    isDone
+                                      ? 'border-[#057642] bg-[#057642]/12 text-[#057642]'
+                                      : isActive
+                                        ? 'border-[#0A66C2] bg-[#0A66C2] text-white'
+                                        : 'border-[#BDBCB8] text-[#5E5E5E]'
                                   }`}
                                 >
-                                  {lesson.title}
-                                </p>
-                                <div className="mt-1 flex items-center gap-2 text-xs text-slate-400">
-                                  <span className="font-mono tabular-nums">
-                                    Clase {lesson.lessonOrder}
-                                  </span>
-                                  {lesson.duration && (
-                                    <>
-                                      <span aria-hidden="true">·</span>
-                                      <span className="tabular-nums">
-                                        {lesson.duration}
-                                      </span>
-                                    </>
+                                  {isDone ? (
+                                    <Check className="h-3.5 w-3.5" />
+                                  ) : isActive ? (
+                                    <Play className="h-3 w-3 fill-current" />
+                                  ) : (
+                                    <span className="font-mono text-[11px] font-medium tabular-nums">
+                                      {lesson.lessonOrder}
+                                    </span>
                                   )}
-                                  {lesson.isFree && (
-                                    <>
-                                      <span aria-hidden="true">·</span>
-                                      <span className="text-emerald-400">
-                                        Gratis
-                                      </span>
-                                    </>
-                                  )}
+                                </span>
+
+                                <div className="min-w-0 flex-1">
+                                  <p
+                                    className={`text-sm font-medium leading-snug ${
+                                      isActive ? 'font-semibold text-[#004182]' : 'text-[#191919]'
+                                    }`}
+                                  >
+                                    {lesson.title}
+                                  </p>
+                                  <div className="mt-1 flex items-center gap-2 text-xs text-[#5E5E5E]">
+                                    <span className="font-mono tabular-nums">
+                                      Clase {lesson.lessonOrder}
+                                    </span>
+                                    {lesson.duration && (
+                                      <>
+                                        <span aria-hidden="true">·</span>
+                                        <span className="tabular-nums">
+                                          {lesson.duration}
+                                        </span>
+                                      </>
+                                    )}
+                                    {lesson.isFree && (
+                                      <>
+                                        <span aria-hidden="true">·</span>
+                                        <span className="font-medium text-[#057642]">
+                                          Gratis
+                                        </span>
+                                      </>
+                                    )}
+                                  </div>
                                 </div>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {group.moduleNumber === 3 && renderMaterialsAccordion()}
+                  </Fragment>
                 );
               })}
+
+              {!hasModuleThree && renderMaterialsAccordion()}
             </nav>
+
+            {orderedLessons.length > 0 && (
+              <div className="border-t border-[#E0DFDC] bg-[#FAF9F7] p-4">
+                {progressPercent === 100 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSidebarOpen(false);
+                      setCertificateOpen(true);
+                    }}
+                    className="flex w-full items-center justify-center gap-2 rounded-full bg-[#057642] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-800"
+                  >
+                    <Award className="h-4 w-4 shrink-0" />
+                    <span>Generar mi certificado</span>
+                  </button>
+                ) : (
+                  <div className="flex items-start gap-2.5 text-xs text-[#5E5E5E]">
+                    <Award className="mt-0.5 h-4 w-4 shrink-0 text-[#0A66C2]" />
+                    <p className="leading-relaxed">
+                      Completá el <span className="font-semibold text-[#191919]">100%</span> de las clases para desbloquear tu certificado de finalización.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
           </aside>
 
           {/* Main Video Stage */}
           <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
-            {activeLesson ? (
-              <div className="mx-auto max-w-4xl">
+            {activeSection === 'workbench-setup' ? (
+              <div className="mx-auto max-w-4xl space-y-5">
+                <div className="overflow-hidden rounded-xl border border-[#E0DFDC] bg-black shadow-sm">
+                  <div className="relative aspect-video w-full">
+                    <iframe
+                      className="h-full w-full border-0"
+                      src={WORKBENCH_CANVA_EMBED_URL}
+                      title="Instalación de MySQL Workbench"
+                      loading="lazy"
+                      referrerPolicy="strict-origin-when-cross-origin"
+                      allow="fullscreen"
+                      allowFullScreen
+                    />
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#E0DFDC] bg-white p-6">
+                  <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#5E5E5E]">
+                        <span className="font-semibold text-[#0A66C2]">
+                          Guía de instalación
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>Configuración inicial</span>
+                      </div>
+                      <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#191919] sm:text-3xl">
+                        Instalación de MySQL Workbench
+                      </h1>
+                    </div>
+
+                    {orderedLessons.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => selectLesson(orderedLessons[0].id)}
+                        className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#0A66C2] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#004182] whitespace-nowrap"
+                      >
+                        <span>Ir a la primera clase</span>
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    )}
+                  </div>
+
+                  <p className="mt-4 max-w-3xl text-base leading-relaxed text-[#4B4B4B]">
+                    Seguí este video paso a paso para instalar y dejar listo MySQL Workbench en tu computadora. Abajo tenés los enlaces oficiales de descarga según tu sistema operativo.
+                  </p>
+
+                  <div className="mt-6 border-t border-[#E0DFDC] pt-6">
+                    <h2 className="text-sm font-bold text-[#191919]">
+                      Enlaces oficiales de descarga
+                    </h2>
+                    <div className="mt-3 divide-y divide-[#ECEBE7] rounded-lg border border-[#E0DFDC] bg-[#FAF9F7]">
+                      {MYSQL_DOWNLOAD_LINKS.map((item) => (
+                        <a
+                          key={item.href}
+                          href={item.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-start justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-[#EAF3FC]/70"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-[#0A66C2]">
+                              {item.title}
+                            </p>
+                            <p className="mt-0.5 text-xs leading-relaxed text-[#5E5E5E]">
+                              {item.description}
+                            </p>
+                          </div>
+                          <ExternalLink className="mt-0.5 h-4 w-4 shrink-0 text-[#0A66C2]" />
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={selectDatabaseGuide}
+                      className="inline-flex items-center gap-2 rounded-full border border-[#057642] bg-emerald-50 px-4 py-2 text-sm font-semibold text-[#057642] transition-colors hover:bg-emerald-100"
+                    >
+                      <span>Siguiente: Base tienda_mysql</span>
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                    <a
+                      href={WORKBENCH_CANVA_PUBLIC_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 rounded-full border border-[#BDBCB8] bg-white px-4 py-2 text-sm font-medium text-[#191919] transition-colors hover:bg-[#F4F2EE]"
+                    >
+                      <span>Abrir video en Canva</span>
+                      <ExternalLink className="h-4 w-4" />
+                    </a>
+                  </div>
+                </div>
+              </div>
+            ) : activeSection === 'database-guide' ? (
+              <div className="mx-auto max-w-5xl space-y-6">
+                {/* Methodology & Overview Card */}
+                <div className="rounded-xl border border-[#E0DFDC] bg-white p-6 sm:p-9">
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-sm text-[#5E5E5E]">
+                        <span className="font-semibold text-[#057642]">
+                          Metodología de trabajo
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono font-medium text-[#0A66C2]">
+                          tienda_mysql
+                        </span>
+                      </div>
+                      <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#191919] sm:text-4xl">
+                        Base de datos de ejemplo
+                      </h1>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={selectWorkbenchSetup}
+                      className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[#BDBCB8] bg-white px-4 py-2 text-sm font-medium text-[#191919] transition-colors hover:bg-[#F4F2EE] whitespace-nowrap"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      <span>Ver instalación</span>
+                    </button>
+                  </div>
+
+                  <div className="mt-5 space-y-4 text-lg leading-relaxed text-[#333333]">
+                    <p>
+                      A lo largo de este curso trabajaremos con una base de datos llamada{' '}
+                      <code className="rounded bg-[#EAF3FC] px-2 py-0.5 font-mono text-[0.92em] font-semibold text-[#004182]">
+                        tienda_mysql
+                      </code>
+                      . Es una base de datos que simula una tienda online con productos, clientes, pedidos y empleados. La hemos diseñado para que sea lo suficientemente rica como para practicar todas las consultas y funcionalidades que cubriremos, pero lo suficientemente sencilla como para que puedas entender cada tabla y cada relación sin perderte.
+                    </p>
+                    <p>
+                      En este artículo crearás la base de datos desde cero, tabla por tabla, con datos de ejemplo ya incluidos. Al final tendrás un entorno completo para practicar.
+                    </p>
+                  </div>
+
+                  <div className="mt-8 grid gap-7 border-t border-[#E0DFDC] pt-7 md:grid-cols-3">
+                    {METHODOLOGY_STEPS.map((step) => (
+                      <div key={step.number}>
+                        <span className="font-mono text-base font-bold text-[#0A66C2] tabular-nums">
+                          {step.number}
+                        </span>
+                        <h2 className="mt-1.5 text-base font-bold text-[#191919]">
+                          {step.title}
+                        </h2>
+                        <p className="mt-1.5 text-[15px] leading-relaxed text-[#4B4B4B]">
+                          {step.description}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Schema General: DER + 8 Tables */}
+                <div className="rounded-xl border border-[#E0DFDC] bg-white p-6 sm:p-9">
+                  <div className="flex flex-col gap-1.5">
+                    <h2 className="text-2xl font-bold tracking-tight text-[#191919] sm:text-[28px]">
+                      Esquema general
+                    </h2>
+                    <p className="text-base text-[#4B4B4B]">
+                      Diagrama Entidad-Relación (DER) de <span className="font-mono font-semibold text-[#191919]">tienda_mysql</span> y sus 8 tablas relacionadas entre sí:
+                    </p>
+                  </div>
+
+                  <div className="mt-6 rounded-lg border border-[#D4E6F6] bg-[#EAF3FC]/60 p-5 sm:p-6">
+                    <h3 className="text-lg font-bold text-[#0F172A]">
+                      ¿Qué es un DER y para qué se usa?
+                    </h3>
+                    <p className="mt-2 text-base leading-relaxed text-[#333333]">
+                      Un <span className="font-semibold text-[#0F172A]">Diagrama Entidad-Relación (DER)</span> es el mapa visual de una base de datos. Muestra de un vistazo qué tablas existen (<span className="italic">entidades</span>), qué datos guarda cada una (<span className="italic">columnas</span>) y cómo se conectan entre sí a través de sus claves primarias (<span className="font-mono font-semibold text-[#0A66C2]">PK</span>) y foráneas (<span className="font-mono font-semibold text-[#475569]">FK</span>).
+                    </p>
+                    <p className="mt-2.5 text-base leading-relaxed text-[#333333]">
+                      En la práctica te sirve para saber exactamente qué tablas unir cuando escribís un <span className="font-mono font-semibold text-[#004182]">JOIN</span>, evitar errores o datos duplicados en tus análisis y diseñar o entender rápido cualquier sistema real antes de tirar la primera consulta SQL.
+                    </p>
+                  </div>
+
+                  {/* Interactive-clean SVG DER */}
+                  <div className="mt-6">
+                    <TiendaDerDiagram />
+                  </div>
+
+                  <div className="mt-8 grid gap-5 border-t border-[#E0DFDC] pt-8 md:grid-cols-2">
+                    {TIENDA_MYSQL_TABLES.map((table) => (
+                      <article
+                        key={table.name}
+                        className="rounded-lg border border-[#E0DFDC] bg-[#FAF9F7] p-5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <Table2
+                              className="h-5 w-5 shrink-0 text-[#0A66C2]"
+                              aria-hidden="true"
+                            />
+                            <h3 className="truncate font-mono text-base font-bold text-[#0F172A] sm:text-lg">
+                              {table.name}
+                            </h3>
+                          </div>
+                          <span className="shrink-0 text-xs font-medium text-[#5E5E5E]">
+                            {table.relation}
+                          </span>
+                        </div>
+                        <p className="mt-3 text-base leading-relaxed text-[#333333]">
+                          {table.description}
+                        </p>
+                      </article>
+                    ))}
+                  </div>
+                  <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#E0DFDC] pt-6">
+                    <p className="text-base text-[#4B4B4B]">
+                      Siguiente paso: descargá el script y creá <span className="font-mono font-semibold text-[#191919]">tienda_mysql</span> en MySQL Workbench 9.2.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={selectSqlScript}
+                      className="inline-flex items-center gap-2 rounded-full bg-[#0A66C2] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#004182] whitespace-nowrap"
+                    >
+                      <span>Ir al script SQL</span>
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : activeSection === 'sql-script' ? (
+              <div className="mx-auto max-w-5xl space-y-6">
+                {/* Walkthrough video: CREATE & INSERT */}
+                <div className="overflow-hidden rounded-xl border border-[#E0DFDC] bg-white shadow-sm">
+                  <div className="relative aspect-video w-full bg-black">
+                    <iframe
+                      className="h-full w-full border-0"
+                      src={CREATE_INSERT_VIDEO_EMBED_URL}
+                      title="Cómo crear e insertar los registros de tienda_mysql"
+                      loading="lazy"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                      referrerPolicy="strict-origin-when-cross-origin"
+                      allowFullScreen
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E0DFDC] px-5 py-3.5 text-sm">
+                    <p className="font-medium text-[#191919]">
+                      Video guía: cómo ejecutar los scripts <span className="font-mono text-[#0A66C2]">CREATE</span> e <span className="font-mono text-[#057642]">INSERT</span> en MySQL Workbench
+                    </p>
+                    <a
+                      href={CREATE_INSERT_VIDEO_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0A66C2] hover:underline whitespace-nowrap"
+                    >
+                      <span>Ver en YouTube</span>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+                </div>
+
+                {/* Downloadable SQL Script & MySQL Workbench 9.2 Guide */}
+                <div className="rounded-xl border border-[#E0DFDC] bg-white p-6 sm:p-9">
+                  <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-sm text-[#5E5E5E]">
+                        <span className="font-semibold text-[#0A66C2]">
+                          Script descargable
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono font-medium text-[#191919]">
+                          {TIENDA_MYSQL_SCRIPT_FILENAME}
+                        </span>
+                      </div>
+                      <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#191919] sm:text-4xl">
+                        Descargá y ejecutá la base en MySQL Workbench 9.2
+                      </h1>
+                      <p className="mt-3 max-w-3xl text-base leading-relaxed text-[#4B4B4B]">
+                        Acá tenés el script SQL completo para crear <span className="font-mono font-semibold text-[#191919]">tienda_mysql</span> y sus 8 tablas con claves primarias, foráneas y restricciones ya listas.
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={selectDatabaseGuide}
+                      className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[#BDBCB8] bg-white px-4 py-2 text-sm font-medium text-[#191919] transition-colors hover:bg-[#F4F2EE] whitespace-nowrap"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      <span>Ver DER y tablas</span>
+                    </button>
+                  </div>
+
+                  <div className="mt-6 flex flex-wrap items-center gap-3">
+                    <a
+                      href={TIENDA_MYSQL_SCRIPT_URL}
+                      download={TIENDA_MYSQL_SCRIPT_FILENAME}
+                      className="inline-flex items-center justify-center gap-2 rounded-full bg-[#0A66C2] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#004182] whitespace-nowrap"
+                    >
+                      <Download className="h-4 w-4" />
+                      <span>Descargar script (.sql)</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopySqlScript()}
+                      className="inline-flex items-center justify-center gap-2 rounded-full border border-[#BDBCB8] bg-white px-4 py-2.5 text-sm font-semibold text-[#191919] transition-colors hover:bg-[#F4F2EE] whitespace-nowrap"
+                    >
+                      {scriptCopied ? (
+                        <>
+                          <Check className="h-4 w-4 text-[#057642]" />
+                          <span className="text-[#057642]">Copiado</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-4 w-4" />
+                          <span>Copiar script</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Step-by-step Workbench 9.2 Guide */}
+                  <div className="mt-8 border-t border-[#E0DFDC] pt-7">
+                    <h2 className="text-xl font-bold tracking-tight text-[#191919]">
+                      Guía paso a paso para correrlo en MySQL Workbench 9.2
+                    </h2>
+                    <ol className="mt-5 grid gap-5 md:grid-cols-2">
+                      {WORKBENCH_RUN_STEPS.map((item) => (
+                        <li
+                          key={item.step}
+                          className="flex items-start gap-3.5 rounded-lg border border-[#E0DFDC] bg-[#FAF9F7] p-5"
+                        >
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#0A66C2] font-mono text-sm font-bold text-white tabular-nums">
+                            {item.step}
+                          </span>
+                          <div className="min-w-0">
+                            <h3 className="text-base font-bold text-[#191919]">
+                              {item.title}
+                            </h3>
+                            <p className="mt-1.5 text-[15px] leading-relaxed text-[#333333]">
+                              {item.description}
+                            </p>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+
+                    <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-5 text-[15px] leading-relaxed text-amber-950">
+                      <p className="font-bold">Consejos rápidos si aparece algún error</p>
+                      <ul className="mt-2 list-disc space-y-1.5 pl-5">
+                        <li>
+                          La primera línea incluye <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-sm">DROP DATABASE IF EXISTS tienda_mysql;</code>: si volvés a ejecutar todo el script, borra la base anterior y la vuelve a crear limpia desde cero (se pierden los datos que hayas cargado a mano).
+                        </li>
+                        <li>
+                          Dejá las tablas en el mismo orden del archivo: así cada clave foránea (<code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-sm">FOREIGN KEY</code>) encuentra la tabla a la que hace referencia.
+                        </li>
+                        <li>
+                          Si <span className="font-mono font-semibold">MySQL Workbench 9.2</span> te marca un aviso de versión o no conecta, confirmá que el servicio de <span className="font-semibold">MySQL Server</span> esté iniciado en tu sistema.
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+
+                  {/* Preview of exact SQL script */}
+                  <div className="mt-8 overflow-hidden rounded-lg border border-[#1E293B] bg-[#0F172A]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E293B] bg-[#1E293B]/80 px-4 py-2.5 text-xs text-slate-300">
+                      <div className="flex items-center gap-2 font-mono font-medium">
+                        <FileCode2 className="h-4 w-4 text-sky-400" aria-hidden="true" />
+                        <span>{TIENDA_MYSQL_SCRIPT_FILENAME}</span>
+                      </div>
+                      <span className="tabular-nums text-slate-400">
+                        8 tablas · MySQL
+                      </span>
+                    </div>
+                    <pre className="max-h-[420px] overflow-auto p-5 font-mono text-sm leading-relaxed text-slate-100">
+                      <code>{TIENDA_MYSQL_SQL_SCRIPT}</code>
+                    </pre>
+                  </div>
+
+                  <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#E0DFDC] pt-6">
+                    <p className="text-base text-[#4B4B4B]">
+                      Siguiente paso: cargá los datos de ejemplo en las 8 tablas de <span className="font-mono font-semibold text-[#191919]">tienda_mysql</span>.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={selectInsertScript}
+                      className="inline-flex items-center gap-2 rounded-full bg-[#0A66C2] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#004182] whitespace-nowrap"
+                    >
+                      <span>Ir al script INSERT</span>
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : activeSection === 'insert-script' ? (
+              <div className="mx-auto max-w-5xl space-y-6">
+                {/* Walkthrough video: CREATE & INSERT */}
+                <div className="overflow-hidden rounded-xl border border-[#E0DFDC] bg-white shadow-sm">
+                  <div className="relative aspect-video w-full bg-black">
+                    <iframe
+                      className="h-full w-full border-0"
+                      src={CREATE_INSERT_VIDEO_EMBED_URL}
+                      title="Cómo crear e insertar los registros de tienda_mysql"
+                      loading="lazy"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                      referrerPolicy="strict-origin-when-cross-origin"
+                      allowFullScreen
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E0DFDC] px-5 py-3.5 text-sm">
+                    <p className="font-medium text-[#191919]">
+                      Video guía: cómo ejecutar los scripts <span className="font-mono text-[#0A66C2]">CREATE</span> e <span className="font-mono text-[#057642]">INSERT</span> en MySQL Workbench
+                    </p>
+                    <a
+                      href={CREATE_INSERT_VIDEO_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0A66C2] hover:underline whitespace-nowrap"
+                    >
+                      <span>Ver en YouTube</span>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-[#E0DFDC] bg-white p-6 sm:p-9">
+                  <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-sm text-[#5E5E5E]">
+                        <span className="font-semibold text-[#057642]">
+                          Datos de ejemplo
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono font-medium text-[#191919]">
+                          {TIENDA_MYSQL_INSERT_FILENAME}
+                        </span>
+                      </div>
+                      <h1 className="mt-2 text-3xl font-bold tracking-tight text-[#191919] sm:text-4xl">
+                        Cargá los datos con el script INSERT
+                      </h1>
+                      <p className="mt-3 max-w-3xl text-base leading-relaxed text-[#4B4B4B]">
+                        Este script puebla las 8 tablas de <span className="font-mono font-semibold text-[#191919]">tienda_mysql</span> en el orden exacto de sus claves foráneas: 5 categorías padre, 11 subcategorías, 30 productos, 20 clientes, 10 empleados, 25 pedidos, 41 detalles de pedido, 20 reseñas y 29 etiquetas.
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={selectSqlScript}
+                      className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[#BDBCB8] bg-white px-4 py-2 text-sm font-medium text-[#191919] transition-colors hover:bg-[#F4F2EE] whitespace-nowrap"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                      <span>Ver script CREATE</span>
+                    </button>
+                  </div>
+
+                  <div className="mt-6 flex flex-wrap items-center gap-3">
+                    <a
+                      href={TIENDA_MYSQL_INSERT_URL}
+                      download={TIENDA_MYSQL_INSERT_FILENAME}
+                      className="inline-flex items-center justify-center gap-2 rounded-full bg-[#057642] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 whitespace-nowrap"
+                    >
+                      <Download className="h-4 w-4" />
+                      <span>Descargar script (.sql)</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyInsertScript()}
+                      className="inline-flex items-center justify-center gap-2 rounded-full border border-[#BDBCB8] bg-white px-4 py-2.5 text-sm font-semibold text-[#191919] transition-colors hover:bg-[#F4F2EE] whitespace-nowrap"
+                    >
+                      {insertCopied ? (
+                        <>
+                          <Check className="h-4 w-4 text-[#057642]" />
+                          <span className="text-[#057642]">Copiado</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-4 w-4" />
+                          <span>Copiar script</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Step-by-step guide */}
+                  <div className="mt-8 border-t border-[#E0DFDC] pt-7">
+                    <h2 className="text-xl font-bold tracking-tight text-[#191919]">
+                      Guía paso a paso para ejecutar los INSERT en MySQL Workbench 9.2
+                    </h2>
+                    <ol className="mt-5 grid gap-5 md:grid-cols-2">
+                      {WORKBENCH_INSERT_STEPS.map((item) => (
+                        <li
+                          key={item.step}
+                          className="flex items-start gap-3.5 rounded-lg border border-[#E0DFDC] bg-[#FAF9F7] p-5"
+                        >
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#057642] font-mono text-sm font-bold text-white tabular-nums">
+                            {item.step}
+                          </span>
+                          <div className="min-w-0">
+                            <h3 className="text-base font-bold text-[#191919]">
+                              {item.title}
+                            </h3>
+                            <p className="mt-1.5 text-[15px] leading-relaxed text-[#333333]">
+                              {item.description}
+                            </p>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+
+                    <div className="mt-5 rounded-lg border border-amber-200 bg-amber-50 p-5 text-[15px] leading-relaxed text-amber-950">
+                      <p className="font-bold">Consejos rápidos si aparece algún error</p>
+                      <ul className="mt-2 list-disc space-y-1.5 pl-5">
+                        <li>
+                          Si ves <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-sm">No database selected</code>, hacé doble clic en <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-sm">tienda_mysql</code> dentro del panel <strong>Schemas</strong> o agregá <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-sm">USE tienda_mysql;</code> en la primera línea.
+                        </li>
+                        <li>
+                          Si ves <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-sm">Duplicate entry</code>, significa que ya ejecutaste este archivo antes. Para recargar todo limpio, corré primero <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-sm">tienda_mysql.sql</code> y luego volvé a ejecutar <code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-sm">insert_tienda_mysql.sql</code>.
+                        </li>
+                        <li>
+                          Si aparece un error de clave foránea (<code className="rounded bg-amber-100 px-1.5 py-0.5 font-mono text-sm">foreign key constraint fails</code>), ejecutá todo el script completo en lugar de correr bloques sueltos fuera de orden.
+                        </li>
+                      </ul>
+                    </div>
+                  </div>
+
+                  {/* Preview of exact INSERT SQL script */}
+                  <div className="mt-8 overflow-hidden rounded-lg border border-[#1E293B] bg-[#0F172A]">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E293B] bg-[#1E293B]/80 px-4 py-2.5 text-xs text-slate-300">
+                      <div className="flex items-center gap-2 font-mono font-medium">
+                        <FileCode2 className="h-4 w-4 text-emerald-400" aria-hidden="true" />
+                        <span>{TIENDA_MYSQL_INSERT_FILENAME}</span>
+                      </div>
+                      <span className="tabular-nums text-slate-400">
+                        9 bloques INSERT · 191 registros
+                      </span>
+                    </div>
+                    <pre className="max-h-[420px] overflow-auto p-5 font-mono text-sm leading-relaxed text-slate-100">
+                      <code>{TIENDA_MYSQL_INSERT_SCRIPT}</code>
+                    </pre>
+                  </div>
+
+                  {orderedLessons.length > 0 && (
+                    <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#E0DFDC] pt-6">
+                      <p className="text-base text-[#4B4B4B]">
+                        ¿Ya tenés creada y cargada <span className="font-mono font-semibold text-[#191919]">tienda_mysql</span>? Empezá a consultarla en las clases.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => selectLesson(orderedLessons[0].id)}
+                        className="inline-flex items-center gap-2 rounded-full bg-[#0A66C2] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#004182] whitespace-nowrap"
+                      >
+                        <span>Ir a la primera clase</span>
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : activeLesson ? (
+              <div className="mx-auto max-w-4xl space-y-5">
                 <YouTubePlayer
                   videoIdOrUrl={activeLesson.youtubeId}
                   title={activeLesson.title}
@@ -623,115 +1653,117 @@ export function CampusPage() {
                 {progressNotice && (
                   <div
                     role="status"
-                    className={`mt-4 flex items-center gap-2.5 rounded-lg border px-4 py-2.5 text-sm ${
+                    className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm ${
                       progressNotice.type === 'success'
-                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-100'
-                        : 'border-amber-500/30 bg-amber-500/10 text-amber-100'
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                        : 'border-amber-200 bg-amber-50 text-amber-900'
                     }`}
                   >
                     {progressNotice.type === 'success' ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-[#057642]" />
                     ) : (
-                      <AlertCircle className="h-4 w-4 shrink-0 text-amber-400" />
+                      <AlertCircle className="h-4 w-4 shrink-0 text-amber-700" />
                     )}
                     <span>{progressNotice.text}</span>
                   </div>
                 )}
 
-                <div className="mt-6 flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                      <span className="font-mono text-indigo-400 tabular-nums">
-                        Módulo {String(activeLesson.moduleNumber).padStart(2, '0')}
-                      </span>
-                      {activeModuleStat && activeModuleStat.total > 1 && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="tabular-nums">
-                            {activeModuleStat.done}/{activeModuleStat.total} vistas en este módulo
-                          </span>
-                        </>
-                      )}
-                      {activeLesson.duration && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="tabular-nums">{activeLesson.duration}</span>
-                        </>
-                      )}
-                      {activeLesson.isFree && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="text-emerald-400">Abierta</span>
-                        </>
-                      )}
+                <div className="rounded-xl border border-[#E0DFDC] bg-white p-6">
+                  <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#5E5E5E]">
+                        <span className="font-mono font-semibold text-[#0A66C2] tabular-nums">
+                          Módulo {String(activeLesson.moduleNumber).padStart(2, '0')}
+                        </span>
+                        {activeModuleStat && activeModuleStat.total > 1 && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">
+                              {activeModuleStat.done}/{activeModuleStat.total} vistas en este módulo
+                            </span>
+                          </>
+                        )}
+                        {activeLesson.duration && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums">{activeLesson.duration}</span>
+                          </>
+                        )}
+                        {activeLesson.isFree && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-medium text-[#057642]">Abierta</span>
+                          </>
+                        )}
+                      </div>
+                      <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#191919] sm:text-3xl">
+                        {activeLesson.title}
+                      </h1>
                     </div>
-                    <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">
-                      {activeLesson.title}
-                    </h1>
+
+                    <button
+                      type="button"
+                      disabled={savingLessonId === activeLesson.id}
+                      onClick={() => handleToggleCompleted(activeLesson.id)}
+                      className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition-colors disabled:opacity-70 whitespace-nowrap ${
+                        isActiveLessonDone
+                          ? 'border border-[#057642] bg-emerald-50 text-[#057642] hover:bg-emerald-100'
+                          : 'bg-[#0A66C2] text-white hover:bg-[#004182]'
+                      }`}
+                    >
+                      {savingLessonId === activeLesson.id ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="h-4 w-4" />
+                      )}
+                      <span>
+                        {isActiveLessonDone
+                          ? 'Vista · Completada'
+                          : 'Marcar como vista'}
+                      </span>
+                    </button>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={savingLessonId === activeLesson.id}
-                    onClick={() => handleToggleCompleted(activeLesson.id)}
-                    className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold transition-colors disabled:opacity-70 whitespace-nowrap ${
-                      isActiveLessonDone
-                        ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                        : 'bg-indigo-600 text-white hover:bg-indigo-500'
-                    }`}
-                  >
-                    {savingLessonId === activeLesson.id ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                  {activeLesson.description && (
+                    <p className="mt-4 max-w-3xl text-base leading-relaxed text-[#4B4B4B]">
+                      {activeLesson.description}
+                    </p>
+                  )}
+
+                  <div className="mt-6 flex flex-col gap-3 border-t border-[#E0DFDC] pt-5 sm:flex-row sm:items-center sm:justify-between">
+                    {previousLesson ? (
+                      <button
+                        type="button"
+                        onClick={() => selectLesson(previousLesson.id)}
+                        className="inline-flex items-center gap-2 rounded-full border border-[#BDBCB8] bg-white px-4 py-2 text-sm font-medium text-[#191919] transition-colors hover:bg-[#F4F2EE]"
+                      >
+                        <ChevronLeft className="h-4 w-4 shrink-0" />
+                        <span className="max-w-[220px] truncate">
+                          Anterior: {previousLesson.title}
+                        </span>
+                      </button>
                     ) : (
-                      <CheckCircle2 className="h-4 w-4" />
+                      <span />
                     )}
-                    <span>
-                      {isActiveLessonDone
-                        ? 'Vista · Completada'
-                        : 'Marcar como vista'}
-                    </span>
-                  </button>
-                </div>
 
-                {activeLesson.description && (
-                  <p className="mt-4 max-w-3xl text-base leading-relaxed text-slate-300">
-                    {activeLesson.description}
-                  </p>
-                )}
-
-                <div className="mt-8 flex flex-col gap-3 border-t border-slate-800/90 pt-6 sm:flex-row sm:items-center sm:justify-between">
-                  {previousLesson ? (
-                    <button
-                      type="button"
-                      onClick={() => selectLesson(previousLesson.id)}
-                      className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-[#111827] px-4 py-2.5 text-sm font-medium text-slate-200 transition-colors hover:border-slate-600 hover:text-white"
-                    >
-                      <ChevronLeft className="h-4 w-4 shrink-0" />
-                      <span className="max-w-[220px] truncate">
-                        Anterior: {previousLesson.title}
-                      </span>
-                    </button>
-                  ) : (
-                    <span />
-                  )}
-
-                  {nextLesson && (
-                    <button
-                      type="button"
-                      onClick={() => selectLesson(nextLesson.id)}
-                      className="inline-flex items-center justify-center gap-2 rounded-lg border border-slate-700 bg-[#111827] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:border-indigo-500/70 hover:bg-indigo-500/10"
-                    >
-                      <span className="max-w-[220px] truncate">
-                        Siguiente: {nextLesson.title}
-                      </span>
-                      <ChevronRight className="h-4 w-4 shrink-0" />
-                    </button>
-                  )}
+                    {nextLesson && (
+                      <button
+                        type="button"
+                        onClick={() => selectLesson(nextLesson.id)}
+                        className="inline-flex items-center justify-center gap-2 rounded-full border border-[#0A66C2] bg-white px-4 py-2 text-sm font-semibold text-[#0A66C2] transition-colors hover:bg-[#EAF3FC]"
+                      >
+                        <span className="max-w-[220px] truncate">
+                          Siguiente: {nextLesson.title}
+                        </span>
+                        <ChevronRight className="h-4 w-4 shrink-0" />
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             ) : (
-              <div className="flex h-64 items-center justify-center rounded-xl border border-slate-800 bg-[#111827] text-center">
-                <p className="text-sm text-slate-400">
+              <div className="flex h-64 items-center justify-center rounded-xl border border-[#E0DFDC] bg-white text-center">
+                <p className="text-sm text-[#5E5E5E]">
                   Todavía no hay módulos cargados en el campus.
                 </p>
               </div>
@@ -744,6 +1776,13 @@ export function CampusPage() {
         open={checkoutOpen}
         initialEmail={userEmail}
         onClose={() => setCheckoutOpen(false)}
+      />
+      <CertificateModal
+        open={certificateOpen}
+        userEmail={userEmail}
+        userId={userId}
+        totalLessons={orderedLessons.length}
+        onClose={() => setCertificateOpen(false)}
       />
     </div>
   );

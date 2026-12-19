@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { isValidEmail, translateAuthError } from '../lib/lessons';
+import { BrandWordmark } from '../components/BrandWordmark';
 
 type AuthMode = 'login' | 'reset' | 'update';
 
@@ -197,9 +198,9 @@ export function LoginPage() {
 
   if (checkingSession) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0B1120] text-slate-300">
+      <div className="flex min-h-screen items-center justify-center bg-[#F4F2EE] text-[#5E5E5E]">
         <div className="flex items-center gap-3 text-sm">
-          <Loader2 className="h-5 w-5 animate-spin text-indigo-400" />
+          <Loader2 className="h-5 w-5 animate-spin text-[#0A66C2]" />
           <span>Verificando tu sesión...</span>
         </div>
       </div>
@@ -207,18 +208,15 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#0B1120] text-slate-100">
-      <header className="border-b border-slate-800/80">
+    <div className="flex min-h-screen flex-col bg-[#F4F2EE] text-[#191919]">
+      <header className="border-b border-[#E0DFDC] bg-white">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-6 lg:px-8">
-          <Link
-            to="/"
-            className="font-display text-lg font-bold tracking-tight text-white whitespace-nowrap shrink-0"
-          >
-            DoctaDataBI
+          <Link to="/" className="whitespace-nowrap shrink-0">
+            <BrandWordmark size="md" />
           </Link>
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-300 transition-colors hover:text-white whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5E5E5E] transition-colors hover:text-[#191919] whitespace-nowrap"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Volver al inicio</span>
@@ -231,22 +229,22 @@ export function LoginPage() {
           {paymentSuccess && (
             <div
               role="status"
-              className="mb-6 flex items-start gap-3 rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-4 text-sm leading-relaxed text-emerald-100"
+              className="mb-5 flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm leading-relaxed text-emerald-900"
             >
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#057642]" />
               <p>
                 ¡Pago acreditado! Revisá tu email para activar tu cuenta y acceder a todos los módulos.
               </p>
             </div>
           )}
 
-          <div className="rounded-2xl border border-slate-800 bg-[#111827] p-6 sm:p-8 shadow-xl">
+          <div className="rounded-xl border border-[#E0DFDC] bg-white p-6 shadow-sm sm:p-8">
             {mode === 'login' && (
               <>
-                <h1 className="text-2xl font-bold tracking-tight text-white">
+                <h1 className="text-2xl font-bold tracking-tight text-[#191919]">
                   Ingresar al campus
                 </h1>
-                <p className="mt-2 text-sm text-slate-400">
+                <p className="mt-2 text-sm text-[#5E5E5E]">
                   Accedé con el correo electrónico con el que te inscribiste al curso de SQL.
                 </p>
 
@@ -254,7 +252,7 @@ export function LoginPage() {
                   <div>
                     <label
                       htmlFor="login-email"
-                      className="block text-sm font-medium text-slate-200"
+                      className="block text-sm font-semibold text-[#191919]"
                     >
                       Email
                     </label>
@@ -270,7 +268,7 @@ export function LoginPage() {
                         if (error) setError(null);
                       }}
                       placeholder="tu-email@ejemplo.com"
-                      className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-[#0B1120] px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none disabled:opacity-60"
+                      className="mt-1.5 block w-full rounded-lg border border-[#BDBCB8] bg-white px-4 py-3 text-sm text-[#191919] placeholder:text-[#767676] focus:border-[#0A66C2] focus:outline-none disabled:bg-[#F4F2EE] disabled:opacity-70"
                     />
                   </div>
 
@@ -278,14 +276,14 @@ export function LoginPage() {
                     <div className="flex items-center justify-between gap-2">
                       <label
                         htmlFor="login-password"
-                        className="block text-sm font-medium text-slate-200"
+                        className="block text-sm font-semibold text-[#191919]"
                       >
                         Contraseña
                       </label>
                       <button
                         type="button"
                         onClick={() => switchMode('reset')}
-                        className="text-xs font-medium text-indigo-400 transition-colors hover:text-indigo-300"
+                        className="text-xs font-semibold text-[#0A66C2] transition-colors hover:underline"
                       >
                         ¿Primera vez o la olvidaste?
                       </button>
@@ -303,13 +301,13 @@ export function LoginPage() {
                           if (error) setError(null);
                         }}
                         placeholder="Tu contraseña"
-                        className="block w-full rounded-lg border border-slate-700 bg-[#0B1120] py-3 pl-4 pr-11 text-sm text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none disabled:opacity-60"
+                        className="block w-full rounded-lg border border-[#BDBCB8] bg-white py-3 pl-4 pr-11 text-sm text-[#191919] placeholder:text-[#767676] focus:border-[#0A66C2] focus:outline-none disabled:bg-[#F4F2EE] disabled:opacity-70"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword((prev) => !prev)}
                         aria-label={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
-                        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 hover:text-slate-200"
+                        className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-[#5E5E5E] hover:text-[#191919]"
                       >
                         {showPassword ? (
                           <EyeOff className="h-4 w-4" />
@@ -323,9 +321,9 @@ export function LoginPage() {
                   {error && (
                     <div
                       role="alert"
-                      className="flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
+                      className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
                     >
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
                       <span>{error}</span>
                     </div>
                   )}
@@ -333,7 +331,7 @@ export function LoginPage() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-70"
+                    className="flex w-full items-center justify-center gap-2 rounded-full bg-[#0A66C2] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#004182] disabled:cursor-not-allowed disabled:opacity-70"
                   >
                     {submitting ? (
                       <>
@@ -346,13 +344,13 @@ export function LoginPage() {
                   </button>
                 </form>
 
-                <div className="mt-6 border-t border-slate-800 pt-5 text-center text-sm text-slate-400">
+                <div className="mt-6 border-t border-[#E0DFDC] pt-5 text-center text-sm text-[#5E5E5E]">
                   ¿Todavía no te inscribiste?{' '}
                   <Link
                     to="/"
-                    className="font-medium text-indigo-400 transition-colors hover:text-indigo-300"
+                    className="font-semibold text-[#0A66C2] transition-colors hover:underline"
                   >
-                    Ver curso y clases gratis
+                    Conocé el curso
                   </Link>
                 </div>
               </>
@@ -360,10 +358,10 @@ export function LoginPage() {
 
             {mode === 'reset' && (
               <>
-                <h1 className="text-2xl font-bold tracking-tight text-white">
+                <h1 className="text-2xl font-bold tracking-tight text-[#191919]">
                   Definir o recuperar contraseña
                 </h1>
-                <p className="mt-2 text-sm leading-relaxed text-slate-400">
+                <p className="mt-2 text-sm leading-relaxed text-[#5E5E5E]">
                   Ingresá tu correo electrónico y te enviamos un enlace seguro para crear tu contraseña por primera vez o restablecerla.
                 </p>
 
@@ -371,7 +369,7 @@ export function LoginPage() {
                   <div>
                     <label
                       htmlFor="reset-email"
-                      className="block text-sm font-medium text-slate-200"
+                      className="block text-sm font-semibold text-[#191919]"
                     >
                       Email
                     </label>
@@ -387,16 +385,16 @@ export function LoginPage() {
                         if (error) setError(null);
                       }}
                       placeholder="tu-email@ejemplo.com"
-                      className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-[#0B1120] px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none disabled:opacity-60"
+                      className="mt-1.5 block w-full rounded-lg border border-[#BDBCB8] bg-white px-4 py-3 text-sm text-[#191919] placeholder:text-[#767676] focus:border-[#0A66C2] focus:outline-none disabled:bg-[#F4F2EE] disabled:opacity-70"
                     />
                   </div>
 
                   {error && (
                     <div
                       role="alert"
-                      className="flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
+                      className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
                     >
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
                       <span>{error}</span>
                     </div>
                   )}
@@ -404,9 +402,9 @@ export function LoginPage() {
                   {notice && (
                     <div
                       role="status"
-                      className="flex items-start gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100"
+                      className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
                     >
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#057642]" />
                       <span>{notice}</span>
                     </div>
                   )}
@@ -414,7 +412,7 @@ export function LoginPage() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-70"
+                    className="flex w-full items-center justify-center gap-2 rounded-full bg-[#0A66C2] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#004182] disabled:cursor-not-allowed disabled:opacity-70"
                   >
                     {submitting ? (
                       <>
@@ -430,7 +428,7 @@ export function LoginPage() {
                 <button
                   type="button"
                   onClick={() => switchMode('login')}
-                  className="mt-5 w-full text-center text-sm font-medium text-slate-400 transition-colors hover:text-white"
+                  className="mt-5 w-full text-center text-sm font-medium text-[#5E5E5E] transition-colors hover:text-[#191919]"
                 >
                   Volver a iniciar sesión
                 </button>
@@ -439,10 +437,10 @@ export function LoginPage() {
 
             {mode === 'update' && (
               <>
-                <h1 className="text-2xl font-bold tracking-tight text-white">
+                <h1 className="text-2xl font-bold tracking-tight text-[#191919]">
                   Creá tu contraseña
                 </h1>
-                <p className="mt-2 text-sm leading-relaxed text-slate-400">
+                <p className="mt-2 text-sm leading-relaxed text-[#5E5E5E]">
                   Elegí una contraseña para ingresar al campus de DoctaDataBI cuando quieras.
                 </p>
 
@@ -454,7 +452,7 @@ export function LoginPage() {
                   <div>
                     <label
                       htmlFor="new-password"
-                      className="block text-sm font-medium text-slate-200"
+                      className="block text-sm font-semibold text-[#191919]"
                     >
                       Nueva contraseña
                     </label>
@@ -470,14 +468,14 @@ export function LoginPage() {
                         if (error) setError(null);
                       }}
                       placeholder="Mínimo 6 caracteres"
-                      className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-[#0B1120] px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none disabled:opacity-60"
+                      className="mt-1.5 block w-full rounded-lg border border-[#BDBCB8] bg-white px-4 py-3 text-sm text-[#191919] placeholder:text-[#767676] focus:border-[#0A66C2] focus:outline-none disabled:bg-[#F4F2EE] disabled:opacity-70"
                     />
                   </div>
 
                   <div>
                     <label
                       htmlFor="confirm-password"
-                      className="block text-sm font-medium text-slate-200"
+                      className="block text-sm font-semibold text-[#191919]"
                     >
                       Repetir contraseña
                     </label>
@@ -493,16 +491,16 @@ export function LoginPage() {
                         if (error) setError(null);
                       }}
                       placeholder="Repetí la nueva contraseña"
-                      className="mt-1.5 block w-full rounded-lg border border-slate-700 bg-[#0B1120] px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none disabled:opacity-60"
+                      className="mt-1.5 block w-full rounded-lg border border-[#BDBCB8] bg-white px-4 py-3 text-sm text-[#191919] placeholder:text-[#767676] focus:border-[#0A66C2] focus:outline-none disabled:bg-[#F4F2EE] disabled:opacity-70"
                     />
                   </div>
 
                   {error && (
                     <div
                       role="alert"
-                      className="flex items-start gap-2.5 rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
+                      className="flex items-start gap-2.5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
                     >
-                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+                      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
                       <span>{error}</span>
                     </div>
                   )}
@@ -510,9 +508,9 @@ export function LoginPage() {
                   {notice && (
                     <div
                       role="status"
-                      className="flex items-start gap-2.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100"
+                      className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
                     >
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#057642]" />
                       <span>{notice}</span>
                     </div>
                   )}
@@ -520,7 +518,7 @@ export function LoginPage() {
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-70"
+                    className="flex w-full items-center justify-center gap-2 rounded-full bg-[#0A66C2] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#004182] disabled:cursor-not-allowed disabled:opacity-70"
                   >
                     {submitting ? (
                       <>
@@ -536,7 +534,7 @@ export function LoginPage() {
                 <button
                   type="button"
                   onClick={() => switchMode('reset')}
-                  className="mt-5 w-full text-center text-sm font-medium text-slate-400 transition-colors hover:text-white"
+                  className="mt-5 w-full text-center text-sm font-medium text-[#5E5E5E] transition-colors hover:text-[#191919]"
                 >
                   ¿Necesitás un enlace nuevo?
                 </button>

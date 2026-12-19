@@ -38,24 +38,24 @@ export function VideoModal({ lesson, onClose, onBuyClick }: VideoModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#040812]/85 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#191919]/60 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="video-modal-title"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-4xl overflow-hidden rounded-xl border border-slate-800 bg-[#111827] shadow-2xl"
+        className="w-full max-w-4xl overflow-hidden rounded-xl border border-[#E0DFDC] bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4 sm:px-6">
+        <div className="flex items-start justify-between gap-4 border-b border-[#E0DFDC] px-5 py-4 sm:px-6">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-xs text-slate-400">
-              <span className="font-mono text-emerald-400 tabular-nums">
+            <div className="flex items-center gap-2 text-xs text-[#5E5E5E]">
+              <span className="font-mono font-medium text-[#057642] tabular-nums">
                 Módulo {String(lesson.moduleNumber).padStart(2, '0')}
               </span>
               <span aria-hidden="true">·</span>
-              <span className="font-medium text-emerald-400">Clase gratis</span>
+              <span className="font-semibold text-[#057642]">Clase gratis</span>
               {lesson.duration && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -65,7 +65,7 @@ export function VideoModal({ lesson, onClose, onBuyClick }: VideoModalProps) {
             </div>
             <h2
               id="video-modal-title"
-              className="mt-1 truncate text-lg font-semibold text-white sm:text-xl"
+              className="mt-1 truncate text-lg font-semibold text-[#191919] sm:text-xl"
             >
               {lesson.title}
             </h2>
@@ -74,7 +74,7 @@ export function VideoModal({ lesson, onClose, onBuyClick }: VideoModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Cerrar reproductor de video"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#5E5E5E] transition-colors hover:bg-[#F4F2EE] hover:text-[#191919]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -91,8 +91,8 @@ export function VideoModal({ lesson, onClose, onBuyClick }: VideoModalProps) {
               allowFullScreen
             />
           ) : (
-            <div className="flex h-full flex-col items-center justify-center px-6 text-center text-slate-400">
-              <p className="text-base font-medium text-slate-200">
+            <div className="flex h-full flex-col items-center justify-center bg-[#F8F7F4] px-6 text-center text-[#5E5E5E]">
+              <p className="text-base font-medium text-[#191919]">
                 El video de esta clase se está cargando
               </p>
               <p className="mt-1 max-w-md text-sm">
@@ -102,8 +102,8 @@ export function VideoModal({ lesson, onClose, onBuyClick }: VideoModalProps) {
           )}
         </div>
 
-        <div className="flex flex-col gap-4 border-t border-slate-800 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <p className="text-sm text-slate-400 sm:max-w-lg">
+        <div className="flex flex-col gap-4 border-t border-[#E0DFDC] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          <p className="text-sm text-[#5E5E5E] sm:max-w-lg">
             {lesson.description ||
               '¿Te sirvió esta clase? Accedé a los 10 módulos completos con un solo pago.'}
           </p>
@@ -113,7 +113,7 @@ export function VideoModal({ lesson, onClose, onBuyClick }: VideoModalProps) {
               onClose();
               onBuyClick();
             }}
-            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-500 whitespace-nowrap"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#0A66C2] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#004182] whitespace-nowrap"
           >
             <span>Desbloquear curso completo</span>
             <ArrowRight className="h-4 w-4" />

@@ -101,7 +101,7 @@ export function CheckoutModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#040812]/80 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#191919]/50 p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="checkout-modal-title"
@@ -110,17 +110,17 @@ export function CheckoutModal({
       }}
     >
       <div
-        className="w-full max-w-md rounded-xl border border-slate-800 bg-[#111827] p-6 sm:p-8 text-slate-100 shadow-2xl"
+        className="w-full max-w-md rounded-xl border border-[#E0DFDC] bg-white p-6 text-[#191919] shadow-xl sm:p-8"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-emerald-400">
+            <p className="text-xs font-semibold text-[#057642]">
               Pago único · Acceso de por vida
             </p>
             <h2
               id="checkout-modal-title"
-              className="mt-1.5 text-2xl font-bold tracking-tight text-white"
+              className="mt-1.5 text-2xl font-bold tracking-tight text-[#191919]"
             >
               Inscripción al curso SQL
             </h2>
@@ -130,15 +130,15 @@ export function CheckoutModal({
             onClick={onClose}
             disabled={submitting}
             aria-label="Cerrar ventana de compra"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-800 hover:text-white disabled:opacity-50"
+            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#5E5E5E] transition-colors hover:bg-[#F4F2EE] hover:text-[#191919] disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="mt-5 flex items-baseline justify-between border-y border-slate-800/90 py-4">
-          <span className="text-sm text-slate-300">Curso completo (10 módulos)</span>
-          <span className="font-mono text-xl font-semibold text-white tabular-nums">
+        <div className="mt-5 flex items-baseline justify-between border-y border-[#E0DFDC] py-4">
+          <span className="text-sm text-[#4B4B4B]">Curso completo (10 módulos)</span>
+          <span className="font-mono text-xl font-semibold text-[#191919] tabular-nums">
             $15.000 ARS
           </span>
         </div>
@@ -147,11 +147,11 @@ export function CheckoutModal({
           <div>
             <label
               htmlFor="checkout-email"
-              className="block text-sm font-medium text-slate-200"
+              className="block text-sm font-semibold text-[#191919]"
             >
               Tu correo electrónico
             </label>
-            <p className="mt-1 text-xs leading-relaxed text-slate-400">
+            <p className="mt-1 text-xs leading-relaxed text-[#5E5E5E]">
               A este email te vamos a enviar la invitación para activar tu cuenta en el campus apenas se acredite el pago.
             </p>
             <input
@@ -168,14 +168,14 @@ export function CheckoutModal({
                 if (error) setError(null);
               }}
               placeholder="tu-email@ejemplo.com"
-              className="mt-3 block w-full rounded-lg border border-slate-700 bg-[#0B1120] px-4 py-3 text-sm text-white placeholder:text-slate-500 transition-colors focus:border-indigo-500 focus:outline-none disabled:opacity-60"
+              className="mt-3 block w-full rounded-lg border border-[#BDBCB8] bg-white px-4 py-3 text-sm text-[#191919] placeholder:text-[#767676] transition-colors focus:border-[#0A66C2] focus:outline-none disabled:bg-[#F4F2EE] disabled:opacity-70"
             />
           </div>
 
           {error && (
             <div
               role="alert"
-              className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
+              className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
             >
               {error}
             </div>
@@ -184,7 +184,7 @@ export function CheckoutModal({
           <button
             type="submit"
             disabled={submitting}
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-70"
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-[#0A66C2] px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#004182] disabled:cursor-not-allowed disabled:opacity-70"
           >
             {submitting ? (
               <>
@@ -200,8 +200,8 @@ export function CheckoutModal({
           </button>
         </form>
 
-        <div className="mt-5 flex items-center justify-center gap-2 text-xs text-slate-400">
-          <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+        <div className="mt-5 flex items-center justify-center gap-2 text-xs text-[#5E5E5E]">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-[#057642]" />
           <span>Procesado de forma segura mediante Mercado Pago</span>
         </div>
       </div>

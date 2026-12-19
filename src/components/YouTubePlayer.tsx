@@ -106,19 +106,19 @@ export function YouTubePlayer({
 
   if (!embedUrl || !videoId) {
     return (
-      <div className="flex aspect-video w-full flex-col items-center justify-center rounded-xl border border-slate-800 bg-[#111827] px-6 text-center text-slate-300">
-        <AlertCircle className="h-7 w-7 text-amber-400" />
-        <p className="mt-3 text-base font-medium text-white">
+      <div className="flex aspect-video w-full flex-col items-center justify-center rounded-xl border border-[#E0DFDC] bg-white px-6 text-center text-[#5E5E5E]">
+        <AlertCircle className="h-7 w-7 text-amber-600" />
+        <p className="mt-3 text-base font-semibold text-[#191919]">
           Esta clase todavía no tiene un video válido asignado
         </p>
-        <p className="mt-1 max-w-md text-sm text-slate-400">
+        <p className="mt-1 max-w-md text-sm text-[#5E5E5E]">
           Revisá que la lección tenga un ID o URL de YouTube válido (watch?v=, youtu.be/ o embed/). Mientras tanto podés marcarla manualmente.
         </p>
         {!isCompleted && (
           <button
             type="button"
             onClick={onManualMarkCompleted}
-            className="mt-5 inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-500"
+            className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#0A66C2] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#004182]"
           >
             <CheckCircle2 className="h-4 w-4" />
             <span>Marcar como vista</span>
@@ -129,7 +129,7 @@ export function YouTubePlayer({
   }
 
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-800 bg-black shadow-xl">
+    <div className="overflow-hidden rounded-xl border border-[#E0DFDC] bg-black shadow-sm">
       <div className="relative aspect-video w-full">
         <iframe
           key={`${videoId}-${reloadNonce}`}
@@ -143,19 +143,19 @@ export function YouTubePlayer({
         />
 
         {embedError && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0B1120]/95 px-6 text-center">
-            <AlertCircle className="h-8 w-8 text-amber-400" />
-            <p className="mt-3 text-base font-semibold text-white">
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/95 px-6 text-center">
+            <AlertCircle className="h-8 w-8 text-amber-600" />
+            <p className="mt-3 text-base font-semibold text-[#191919]">
               No se pudo reproducir el video integrado
             </p>
-            <p className="mt-1.5 max-w-md text-sm leading-relaxed text-slate-300">
+            <p className="mt-1.5 max-w-md text-sm leading-relaxed text-[#5E5E5E]">
               {embedError} Si ya revisaste la clase, podés marcarla manualmente como vista.
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
                 onClick={() => setReloadNonce((n) => n + 1)}
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-[#111827] px-4 py-2.5 text-sm font-medium text-slate-200 transition-colors hover:border-slate-500 hover:text-white"
+                className="inline-flex items-center gap-2 rounded-full border border-[#BDBCB8] bg-white px-4 py-2.5 text-sm font-semibold text-[#191919] transition-colors hover:bg-[#F4F2EE]"
               >
                 <RefreshCw className="h-4 w-4" />
                 <span>Reintentar carga</span>
@@ -164,7 +164,7 @@ export function YouTubePlayer({
                 <button
                   type="button"
                   onClick={onManualMarkCompleted}
-                  className="inline-flex items-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-indigo-500"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#0A66C2] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#004182]"
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   <span>Marcar como vista</span>
