@@ -21,6 +21,7 @@ import {
   Play,
   RefreshCw,
   Table2,
+  Terminal,
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -45,6 +46,10 @@ import {
   TIENDA_MYSQL_SCRIPT_URL,
   TIENDA_MYSQL_SQL_SCRIPT,
 } from '../lib/tiendaMysqlScript';
+import { OPERATOR_LESSONS } from '../lib/sqlSimulator/operatorLessonsContent';
+import { GROUPING_LESSONS } from '../lib/sqlSimulator/groupingLessonsContent';
+import { JOINS_LESSONS } from '../lib/sqlSimulator/joinsLessonsContent';
+import { SUBQUERIES_LESSONS } from '../lib/sqlSimulator/subqueriesLessonsContent';
 
 const WORKBENCH_CANVA_EMBED_URL =
   'https://www.canva.com/design/DAHeLjMgiec/2QJGvzxiGWYCQYUunfu3YA/view?embed';
@@ -240,6 +245,44 @@ const WORKBENCH_INSERT_STEPS = [
   },
 ];
 
+const CONSULTAS_SIMPLES_LESSONS = [
+  {
+    to: '/campus/leccion-4-1',
+    title: 'Lección 4.1 · Simulador SQL',
+    subtitle: 'Tu primera consulta con SELECT',
+  },
+  {
+    to: '/campus/leccion-4-2',
+    title: 'Lección 4.2 · Simulador SQL',
+    subtitle: 'Filtrar resultados con WHERE',
+  },
+  {
+    to: '/campus/leccion-4-3',
+    title: 'Lección 4.3 · Simulador SQL',
+    subtitle: 'Ordenar resultados con ORDER BY',
+  },
+  {
+    to: '/campus/leccion-4-4',
+    title: 'Lección 4.4 · Simulador SQL',
+    subtitle: 'Limitar y paginar con LIMIT',
+  },
+  {
+    to: '/campus/leccion-4-5',
+    title: 'Lección 4.5 · Simulador SQL',
+    subtitle: 'Valores únicos con DISTINCT',
+  },
+  {
+    to: '/campus/leccion-4-6',
+    title: 'Lección 4.6 · Simulador SQL',
+    subtitle: 'Alias de columnas y tablas',
+  },
+  {
+    to: '/campus/leccion-4-7',
+    title: 'Lección 4.7 · Simulador SQL',
+    subtitle: 'Comentarios en SQL',
+  },
+];
+
 export function CampusPage() {
   const navigate = useNavigate();
 
@@ -266,6 +309,11 @@ export function CampusPage() {
     () => new Set()
   );
   const [materialsExpanded, setMaterialsExpanded] = useState(false);
+  const [consultasSimplesExpanded, setConsultasSimplesExpanded] = useState(false);
+  const [operadoresExpanded, setOperadoresExpanded] = useState(false);
+  const [agrupacionExpanded, setAgrupacionExpanded] = useState(false);
+  const [joinsExpanded, setJoinsExpanded] = useState(false);
+  const [subconsultasExpanded, setSubconsultasExpanded] = useState(false);
   const [activeSection, setActiveSection] = useState<CampusSection>('lesson');
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [certificateOpen, setCertificateOpen] = useState(false);
@@ -412,6 +460,11 @@ export function CampusPage() {
 
   const hasModuleThree = useMemo(
     () => moduleGroups.some((group) => group.moduleNumber === 3),
+    [moduleGroups]
+  );
+
+  const hasModuleFour = useMemo(
+    () => moduleGroups.some((group) => group.moduleNumber === 4),
     [moduleGroups]
   );
 
@@ -741,6 +794,371 @@ export function CampusPage() {
     );
   }
 
+  function renderConsultasSimplesAccordion(nestedInModule = false) {
+    const panelId = nestedInModule
+      ? 'campus-consultas-simples-module-panel'
+      : 'campus-consultas-simples-panel';
+
+    return (
+      <div
+        className={
+          nestedInModule
+            ? 'border-t border-[#D9E2E8]'
+            : 'border-b border-[#E0DFDC]'
+        }
+      >
+        <button
+          type="button"
+          aria-expanded={consultasSimplesExpanded}
+          aria-controls={panelId}
+          onClick={() => setConsultasSimplesExpanded((prev) => !prev)}
+          className={`flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
+            nestedInModule
+              ? 'bg-[#EEF5F7] hover:bg-[#E2EEF2]'
+              : 'bg-[#FAF9F7] hover:bg-[#F1EFEA]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-[#5E5E5E] transition-transform duration-200 ${
+                consultasSimplesExpanded ? 'rotate-180 text-[#00758F]' : ''
+              }`}
+            />
+            <span className="truncate text-sm font-bold tracking-tight text-[#111827]">
+              Consultas Simples
+            </span>
+          </div>
+
+          <span className="shrink-0 text-xs text-[#5E5E5E] tabular-nums">
+            {CONSULTAS_SIMPLES_LESSONS.length} lecciones
+          </span>
+        </button>
+
+        {consultasSimplesExpanded && (
+          <div
+            id={panelId}
+            className="divide-y divide-[#D9E2E8] border-t border-[#D9E2E8] bg-[#F2F7F9]"
+          >
+            {CONSULTAS_SIMPLES_LESSONS.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                onClick={() => setSidebarOpen(false)}
+                className={`flex w-full items-start gap-3.5 py-3 pr-5 text-left transition-colors hover:bg-[#E4F0F4] ${
+                  nestedInModule ? 'pl-8' : 'pl-5'
+                }`}
+              >
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#00758F] text-white">
+                  <Terminal className="h-3.5 w-3.5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold leading-snug text-[#111827]">
+                    {item.title}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#4B5563]">
+                    {item.subtitle}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function renderOperadoresAccordion(nestedInModule = false) {
+    const panelId = nestedInModule
+      ? 'campus-operadores-filtros-module-panel'
+      : 'campus-operadores-filtros-panel';
+
+    return (
+      <div
+        className={
+          nestedInModule
+            ? 'border-t border-[#D9E2E8]'
+            : 'border-b border-[#E0DFDC]'
+        }
+      >
+        <button
+          type="button"
+          aria-expanded={operadoresExpanded}
+          aria-controls={panelId}
+          onClick={() => setOperadoresExpanded((prev) => !prev)}
+          className={`flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
+            nestedInModule
+              ? 'bg-[#EEF5F7] hover:bg-[#E2EEF2]'
+              : 'bg-[#FAF9F7] hover:bg-[#F1EFEA]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-[#5E5E5E] transition-transform duration-200 ${
+                operadoresExpanded ? 'rotate-180 text-[#00758F]' : ''
+              }`}
+            />
+            <span className="truncate text-sm font-bold tracking-tight text-[#111827]">
+              Operadores y Filtros
+            </span>
+          </div>
+
+          <span className="shrink-0 text-xs text-[#5E5E5E] tabular-nums">
+            {OPERATOR_LESSONS.length} lecciones
+          </span>
+        </button>
+
+        {operadoresExpanded && (
+          <div
+            id={panelId}
+            className="divide-y divide-[#D9E2E8] border-t border-[#D9E2E8] bg-[#F2F7F9]"
+          >
+            {OPERATOR_LESSONS.map((item) => (
+              <Link
+                key={item.path}
+                to={item.path}
+                onClick={() => setSidebarOpen(false)}
+                className={`flex w-full items-start gap-3.5 py-3 pr-5 text-left transition-colors hover:bg-[#E4F0F4] ${
+                  nestedInModule ? 'pl-8' : 'pl-5'
+                }`}
+              >
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#00758F] text-white">
+                  <Terminal className="h-3.5 w-3.5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold leading-snug text-[#111827]">
+                    {item.title}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#4B5563]">
+                    {item.subtitle}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function renderAgrupacionAccordion(nestedInModule = false) {
+    const panelId = nestedInModule
+      ? 'campus-agrupacion-module-panel'
+      : 'campus-agrupacion-panel';
+
+    return (
+      <div
+        className={
+          nestedInModule
+            ? 'border-t border-[#D9E2E8]'
+            : 'border-b border-[#E0DFDC]'
+        }
+      >
+        <button
+          type="button"
+          aria-expanded={agrupacionExpanded}
+          aria-controls={panelId}
+          onClick={() => setAgrupacionExpanded((prev) => !prev)}
+          className={`flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
+            nestedInModule
+              ? 'bg-[#EEF5F7] hover:bg-[#E2EEF2]'
+              : 'bg-[#FAF9F7] hover:bg-[#F1EFEA]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-[#5E5E5E] transition-transform duration-200 ${
+                agrupacionExpanded ? 'rotate-180 text-[#00758F]' : ''
+              }`}
+            />
+            <span className="truncate text-sm font-bold tracking-tight text-[#111827]">
+              Agrupación
+            </span>
+          </div>
+
+          <span className="shrink-0 text-xs text-[#5E5E5E] tabular-nums">
+            {GROUPING_LESSONS.length} lecciones
+          </span>
+        </button>
+
+        {agrupacionExpanded && (
+          <div
+            id={panelId}
+            className="divide-y divide-[#D9E2E8] border-t border-[#D9E2E8] bg-[#F2F7F9]"
+          >
+            {GROUPING_LESSONS.map((item) => (
+              <Link
+                key={item.path}
+                to={item.path}
+                onClick={() => setSidebarOpen(false)}
+                className={`flex w-full items-start gap-3.5 py-3 pr-5 text-left transition-colors hover:bg-[#E4F0F4] ${
+                  nestedInModule ? 'pl-8' : 'pl-5'
+                }`}
+              >
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#00758F] text-white">
+                  <Terminal className="h-3.5 w-3.5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold leading-snug text-[#111827]">
+                    {item.title}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#4B5563]">
+                    {item.subtitle}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function renderJoinsAccordion(nestedInModule = false) {
+    const panelId = nestedInModule
+      ? 'campus-joins-module-panel'
+      : 'campus-joins-panel';
+
+    return (
+      <div
+        className={
+          nestedInModule
+            ? 'border-t border-[#D9E2E8]'
+            : 'border-b border-[#E0DFDC]'
+        }
+      >
+        <button
+          type="button"
+          aria-expanded={joinsExpanded}
+          aria-controls={panelId}
+          onClick={() => setJoinsExpanded((prev) => !prev)}
+          className={`flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
+            nestedInModule
+              ? 'bg-[#EEF5F7] hover:bg-[#E2EEF2]'
+              : 'bg-[#FAF9F7] hover:bg-[#F1EFEA]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-[#5E5E5E] transition-transform duration-200 ${
+                joinsExpanded ? 'rotate-180 text-[#00758F]' : ''
+              }`}
+            />
+            <span className="truncate text-sm font-bold tracking-tight text-[#111827]">
+              JOINS
+            </span>
+          </div>
+
+          <span className="shrink-0 text-xs text-[#5E5E5E] tabular-nums">
+            {JOINS_LESSONS.length} lecciones
+          </span>
+        </button>
+
+        {joinsExpanded && (
+          <div
+            id={panelId}
+            className="divide-y divide-[#D9E2E8] border-t border-[#D9E2E8] bg-[#F2F7F9]"
+          >
+            {JOINS_LESSONS.map((item) => (
+              <Link
+                key={item.path}
+                to={item.path}
+                onClick={() => setSidebarOpen(false)}
+                className={`flex w-full items-start gap-3.5 py-3 pr-5 text-left transition-colors hover:bg-[#E4F0F4] ${
+                  nestedInModule ? 'pl-8' : 'pl-5'
+                }`}
+              >
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#00758F] text-white">
+                  <Terminal className="h-3.5 w-3.5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold leading-snug text-[#111827]">
+                    {item.title}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#4B5563]">
+                    {item.subtitle}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function renderSubconsultasAccordion(nestedInModule = false) {
+    const panelId = nestedInModule
+      ? 'campus-subconsultas-module-panel'
+      : 'campus-subconsultas-panel';
+
+    return (
+      <div
+        className={
+          nestedInModule
+            ? 'border-t border-[#D9E2E8]'
+            : 'border-b border-[#E0DFDC]'
+        }
+      >
+        <button
+          type="button"
+          aria-expanded={subconsultasExpanded}
+          aria-controls={panelId}
+          onClick={() => setSubconsultasExpanded((prev) => !prev)}
+          className={`flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
+            nestedInModule
+              ? 'bg-[#EEF5F7] hover:bg-[#E2EEF2]'
+              : 'bg-[#FAF9F7] hover:bg-[#F1EFEA]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-[#5E5E5E] transition-transform duration-200 ${
+                subconsultasExpanded ? 'rotate-180 text-[#00758F]' : ''
+              }`}
+            />
+            <span className="truncate text-sm font-bold tracking-tight text-[#111827]">
+              Sub Consultas
+            </span>
+          </div>
+
+          <span className="shrink-0 text-xs text-[#5E5E5E] tabular-nums">
+            {SUBQUERIES_LESSONS.length} lecciones
+          </span>
+        </button>
+
+        {subconsultasExpanded && (
+          <div
+            id={panelId}
+            className="divide-y divide-[#D9E2E8] border-t border-[#D9E2E8] bg-[#F2F7F9]"
+          >
+            {SUBQUERIES_LESSONS.map((item) => (
+              <Link
+                key={item.path}
+                to={item.path}
+                onClick={() => setSidebarOpen(false)}
+                className={`flex w-full items-start gap-3.5 py-3 pr-5 text-left transition-colors hover:bg-[#E4F0F4] ${
+                  nestedInModule ? 'pl-8' : 'pl-5'
+                }`}
+              >
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#00758F] text-white">
+                  <Terminal className="h-3.5 w-3.5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold leading-snug text-[#111827]">
+                    {item.title}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#4B5563]">
+                    {item.subtitle}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (checkingAccess) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F4F2EE] text-[#5E5E5E]">
@@ -1047,6 +1465,15 @@ export function CampusPage() {
                               </button>
                             );
                           })}
+                          {group.moduleNumber === 4 && (
+                            <>
+                              {renderConsultasSimplesAccordion(true)}
+                              {renderOperadoresAccordion(true)}
+                              {renderAgrupacionAccordion(true)}
+                              {renderJoinsAccordion(true)}
+                              {renderSubconsultasAccordion(true)}
+                            </>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1057,6 +1484,16 @@ export function CampusPage() {
               })}
 
               {!hasModuleThree && renderMaterialsAccordion()}
+
+              {!hasModuleFour && (
+                <>
+                  {renderConsultasSimplesAccordion(false)}
+                  {renderOperadoresAccordion(false)}
+                  {renderAgrupacionAccordion(false)}
+                  {renderJoinsAccordion(false)}
+                  {renderSubconsultasAccordion(false)}
+                </>
+              )}
             </nav>
 
             {orderedLessons.length > 0 && (
