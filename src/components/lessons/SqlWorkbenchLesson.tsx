@@ -35,6 +35,10 @@ import {
   type SqlExecutionResult,
 } from '../../lib/sqlSimulator/sqlEngine';
 import {
+  createDmlSession,
+  type DmlSession,
+} from '../../lib/sqlSimulator/dmlSession';
+import {
   getSqlTokenClass,
   tokenizeSqlForHighlight,
 } from '../../lib/sqlSimulator/sqlHighlight';
@@ -59,6 +63,7 @@ export interface SqlWorkbenchLessonConfig {
   challenges: LessonChallenge[];
   storageKeyChallenges: string;
   storageKeyCompleted: string;
+  allowDml?: boolean;
   nextLesson?: {
     label: string;
     to: string;
@@ -181,6 +186,9 @@ export function SqlWorkbenchLesson({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const highlightPreRef = useRef<HTMLPreElement | null>(null);
   const gutterRef = useRef<HTMLDivElement | null>(null);
+  const dmlSessionRef = useRef<DmlSession | null>(
+    config.allowDml ? createDmlSession() : null
+  );
 
   const [currentStep, setCurrentStep] = useState<number>(0);
   const [tipExpandedByStep, setTipExpandedByStep] = useState<
@@ -276,13 +284,16 @@ export function SqlWorkbenchLesson({
         setActiveTab('challenges');
         setSql(config.defaultQuery);
         setResult(null);
+        if (config.allowDml) {
+          dmlSessionRef.current = createDmlSession();
+        }
         setHelpStateByChallenge((prev) => ({
           ...prev,
           [activeChallengeId]: { ...DEFAULT_HELP_STATE },
         }));
       }
     },
-    [TOTAL_STEPS, CHALLENGES_STEP_INDEX, config.defaultQuery, activeChallengeId]
+    [TOTAL_STEPS, CHALLENGES_STEP_INDEX, config.defaultQuery, config.allowDml, activeChallengeId]
   );
 
   const validateAgainstChallenge = useCallback(
@@ -322,7 +333,13 @@ export function SqlWorkbenchLesson({
       validateActiveChallenge?: boolean;
       targetTab?: SimulatorTab;
     }) => {
-      const execResult = executeSqlQuery(sql);
+      if (config.allowDml && !dmlSessionRef.current) {
+        dmlSessionRef.current = createDmlSession();
+      }
+      const execResult = executeSqlQuery(
+        sql,
+        config.allowDml ? dmlSessionRef.current ?? undefined : undefined
+      );
       setResult(execResult);
 
       if (options?.targetTab) {
@@ -341,6 +358,7 @@ export function SqlWorkbenchLesson({
     },
     [
       sql,
+      config.allowDml,
       activeTab,
       isChallengesStep,
       activeChallengeId,
@@ -357,6 +375,9 @@ export function SqlWorkbenchLesson({
       // Never inject solved or partial SQL: leave only short guiding comment
       setSql(challenge.starterSql);
       setResult(null);
+      if (config.allowDml) {
+        dmlSessionRef.current = createDmlSession();
+      }
       // All tiered help panels start collapsed when entering a challenge
       setHelpStateByChallenge((prev) => ({
         ...prev,
@@ -372,7 +393,7 @@ export function SqlWorkbenchLesson({
         });
       }
     },
-    [config.challenges]
+    [config.challenges, config.allowDml]
   );
 
   const handleResetEditor = useCallback(() => {
@@ -382,6 +403,9 @@ export function SqlWorkbenchLesson({
         : config.defaultQuery;
     setSql(emptyStarter);
     setResult(null);
+    if (config.allowDml) {
+      dmlSessionRef.current = createDmlSession();
+    }
     if (activeTab === 'challenges' || isChallengesStep) {
       setChallengeFeedback((prev) => ({
         ...prev,
@@ -389,7 +413,7 @@ export function SqlWorkbenchLesson({
       }));
     }
     textareaRef.current?.focus();
-  }, [activeTab, isChallengesStep, activeChallenge, config.defaultQuery]);
+  }, [activeTab, isChallengesStep, activeChallenge, config.defaultQuery, config.allowDml]);
 
   const handleEditorKeyDown = useCallback(
     (event: KeyboardEvent<HTMLTextAreaElement>) => {

@@ -17,6 +17,8 @@ import { JoinsLessonPage } from './pages/JoinsLessonPage';
 import { JOINS_LESSONS } from './lib/sqlSimulator/joinsLessonsContent';
 import { SubqueriesLessonPage } from './pages/SubqueriesLessonPage';
 import { SUBQUERIES_LESSONS } from './lib/sqlSimulator/subqueriesLessonsContent';
+import { DmlLessonPage } from './pages/DmlLessonPage';
+import { DML_LESSONS } from './lib/sqlSimulator/dmlLessonsContent';
 
 export default function App() {
   return (
@@ -110,6 +112,20 @@ export default function App() {
           />
         ))}
         {SUBQUERIES_LESSONS.map((lesson) => (
+          <Route
+            key={lesson.aliasPath}
+            path={lesson.aliasPath}
+            element={<Navigate to={lesson.path} replace />}
+          />
+        ))}
+        {DML_LESSONS.map((lesson) => (
+          <Route
+            key={lesson.path}
+            path={lesson.path}
+            element={<DmlLessonPage lessonKey={lesson.key} />}
+          />
+        ))}
+        {DML_LESSONS.map((lesson) => (
           <Route
             key={lesson.aliasPath}
             path={lesson.aliasPath}

@@ -50,6 +50,7 @@ import { OPERATOR_LESSONS } from '../lib/sqlSimulator/operatorLessonsContent';
 import { GROUPING_LESSONS } from '../lib/sqlSimulator/groupingLessonsContent';
 import { JOINS_LESSONS } from '../lib/sqlSimulator/joinsLessonsContent';
 import { SUBQUERIES_LESSONS } from '../lib/sqlSimulator/subqueriesLessonsContent';
+import { DML_LESSONS } from '../lib/sqlSimulator/dmlLessonsContent';
 
 const WORKBENCH_CANVA_EMBED_URL =
   'https://www.canva.com/design/DAHeLjMgiec/2QJGvzxiGWYCQYUunfu3YA/view?embed';
@@ -314,6 +315,7 @@ export function CampusPage() {
   const [agrupacionExpanded, setAgrupacionExpanded] = useState(false);
   const [joinsExpanded, setJoinsExpanded] = useState(false);
   const [subconsultasExpanded, setSubconsultasExpanded] = useState(false);
+  const [dmlExpanded, setDmlExpanded] = useState(false);
   const [activeSection, setActiveSection] = useState<CampusSection>('lesson');
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [certificateOpen, setCertificateOpen] = useState(false);
@@ -1159,6 +1161,79 @@ export function CampusPage() {
     );
   }
 
+  function renderDmlAccordion(nestedInModule = false) {
+    const panelId = nestedInModule
+      ? 'campus-dml-module-panel'
+      : 'campus-dml-panel';
+
+    return (
+      <div
+        className={
+          nestedInModule
+            ? 'border-t border-[#D9E2E8]'
+            : 'border-b border-[#E0DFDC]'
+        }
+      >
+        <button
+          type="button"
+          aria-expanded={dmlExpanded}
+          aria-controls={panelId}
+          onClick={() => setDmlExpanded((prev) => !prev)}
+          className={`flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
+            nestedInModule
+              ? 'bg-[#EEF5F7] hover:bg-[#E2EEF2]'
+              : 'bg-[#FAF9F7] hover:bg-[#F1EFEA]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-[#5E5E5E] transition-transform duration-200 ${
+                dmlExpanded ? 'rotate-180 text-[#00758F]' : ''
+              }`}
+            />
+            <span className="truncate text-sm font-bold tracking-tight text-[#111827]">
+              DML Manipulación de Datos
+            </span>
+          </div>
+
+          <span className="shrink-0 text-xs text-[#5E5E5E] tabular-nums">
+            {DML_LESSONS.length} lecciones
+          </span>
+        </button>
+
+        {dmlExpanded && (
+          <div
+            id={panelId}
+            className="divide-y divide-[#D9E2E8] border-t border-[#D9E2E8] bg-[#F2F7F9]"
+          >
+            {DML_LESSONS.map((item) => (
+              <Link
+                key={item.path}
+                to={item.path}
+                onClick={() => setSidebarOpen(false)}
+                className={`flex w-full items-start gap-3.5 py-3 pr-5 text-left transition-colors hover:bg-[#E4F0F4] ${
+                  nestedInModule ? 'pl-8' : 'pl-5'
+                }`}
+              >
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#00758F] text-white">
+                  <Terminal className="h-3.5 w-3.5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold leading-snug text-[#111827]">
+                    {item.title}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#4B5563]">
+                    {item.subtitle}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (checkingAccess) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F4F2EE] text-[#5E5E5E]">
@@ -1472,6 +1547,7 @@ export function CampusPage() {
                               {renderAgrupacionAccordion(true)}
                               {renderJoinsAccordion(true)}
                               {renderSubconsultasAccordion(true)}
+                              {renderDmlAccordion(true)}
                             </>
                           )}
                         </div>
@@ -1492,6 +1568,7 @@ export function CampusPage() {
                   {renderAgrupacionAccordion(false)}
                   {renderJoinsAccordion(false)}
                   {renderSubconsultasAccordion(false)}
+                  {renderDmlAccordion(false)}
                 </>
               )}
             </nav>

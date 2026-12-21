@@ -75,6 +75,21 @@ const SQL_KEYWORDS = new Set([
   'EXISTS',
   'ANY',
   'SOME',
+  'IGNORE',
+  'REPLACE',
+  'TRUNCATE',
+  'DEFAULT',
+  'AUTO_INCREMENT',
+  'PRIMARY',
+  'KEY',
+  'UNIQUE',
+  'FOREIGN',
+  'REFERENCES',
+  'CASCADE',
+  'RESTRICT',
+  'VARIABLES',
+  'WARNINGS',
+  'IF',
 ]);
 
 const SQL_FUNCTIONS = new Set([
@@ -112,6 +127,7 @@ const SQL_FUNCTIONS = new Set([
   'DAY',
   'GROUPING',
   'GROUP_CONCAT',
+  'LAST_INSERT_ID',
 ]);
 
 const TOKEN_COLOR_MAP: Record<SqlHighlightTokenKind, string> = {

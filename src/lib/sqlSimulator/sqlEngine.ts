@@ -5,6 +5,23 @@ import {
   type SqlRow,
   type TableName,
 } from './tiendaDataset';
+import { executeDmlStatement } from './dmlExecutor';
+import type { DmlSession } from './dmlSession';
+
+let activeDmlSession: DmlSession | null = null;
+
+function getAvailableTableNames(): string[] {
+  return activeDmlSession
+    ? Object.keys(activeDmlSession.schemas)
+    : TIENDA_TABLE_NAMES;
+}
+
+function getTableRowsByName(tableName: string): SqlRow[] {
+  if (activeDmlSession) {
+    return activeDmlSession.tables[tableName] ?? [];
+  }
+  return TIENDA_DATASET[tableName as TableName] ?? [];
+}
 
 export interface SqlSuccessResult {
   ok: true;
@@ -37,7 +54,7 @@ type ExprToken =
   | { type: 'dot' };
 
 interface TableSourceRef {
-  table: TableName;
+  table: string;
   alias: string;
 }
 
@@ -1427,6 +1444,9 @@ function evaluateWithTokens(
         if (lower === 'now') {
           return formatNowMysql();
         }
+        if (lower === 'last_insert_id') {
+          return activeDmlSession ? activeDmlSession.lastInsertId : 0;
+        }
         if (lower === 'version') {
           return '8.4.0';
         }
@@ -1487,6 +1507,44 @@ function evaluateWithTokens(
       if (lower === 'null') return null;
       if (lower === 'true') return true;
       if (lower === 'false') return false;
+
+      // CASE [expr] WHEN ... THEN ... [ELSE ...] END
+      if (lower === 'case') {
+        const isSearched = isKeywordAt('when');
+        const subject = isSearched ? null : parseAddSub();
+        let matched = false;
+        let resultVal: SqlPrimitive = null;
+        while (isKeywordAt('when')) {
+          consume(); // 'WHEN'
+          const whenVal = isSearched ? parseOr() : parseAddSub();
+          if (!isKeywordAt('then')) {
+            throw new Error('En CASE falta la palabra THEN después de la condición WHEN.');
+          }
+          consume(); // 'THEN'
+          const thenVal = parseAddSub();
+          if (!matched) {
+            const condMet = isSearched
+              ? Boolean(whenVal)
+              : compareSqlValues(subject, '=', whenVal) === true;
+            if (condMet) {
+              matched = true;
+              resultVal = thenVal;
+            }
+          }
+        }
+        if (isKeywordAt('else')) {
+          consume(); // 'ELSE'
+          const elseVal = parseAddSub();
+          if (!matched) {
+            resultVal = elseVal;
+          }
+        }
+        if (!isKeywordAt('end')) {
+          throw new Error('Falta cerrar el bloque CASE con END.');
+        }
+        consume(); // 'END'
+        return resultVal;
+      }
 
       if (options?.projectedAliasesRow && !options.inWhere) {
         const projKey = Object.keys(options.projectedAliasesRow).find(
@@ -1631,12 +1689,12 @@ function getColumnDisplayName(expr: string, alias: string | null): string {
   return normalized;
 }
 
-function findTableName(rawTable: string): TableName | null {
+function findTableName(rawTable: string): string | null {
   const clean = rawTable.trim().replace(/^[`'"]+|[`'"]+$/g, '').toLowerCase();
   const normalized = clean.startsWith('tienda_mysql.')
     ? clean.replace('tienda_mysql.', '')
     : clean;
-  return TIENDA_TABLE_NAMES.find((t) => t === normalized) ?? null;
+  return getAvailableTableNames().find((t) => t === normalized) ?? null;
 }
 
 function parseTableRef(rawRef: string): TableSourceRef | null {
@@ -1899,8 +1957,60 @@ function findMatchingCloseParen(input: string, openIdx: number): number {
   return -1;
 }
 
-export function executeSqlQuery(rawSql: string): SqlExecutionResult {
-  return executeQueryCore(rawSql, null);
+export function executeSqlQuery(
+  rawSql: string,
+  dmlSession?: DmlSession
+): SqlExecutionResult {
+  const prevSession = activeDmlSession;
+  activeDmlSession = dmlSession ?? null;
+  try {
+    if (dmlSession) {
+      const cleaned = stripSqlComments(rawSql).trim();
+      const executionMs = buildSimulatedTimeMs();
+      if (!cleaned) {
+        return {
+          ok: false,
+          error: 'Escribí una consulta SQL antes de presionar Ejecutar.',
+          hint: 'Por ejemplo: SELECT * FROM productos;',
+          executionMs,
+        };
+      }
+      const stmts = splitStatements(cleaned);
+      if (stmts.length === 0) {
+        return {
+          ok: false,
+          error: 'No encontramos ninguna instrucción SQL para ejecutar.',
+          executionMs,
+        };
+      }
+      let lastResult: SqlExecutionResult | null = null;
+      let lastInfoMessage: string | undefined;
+      for (const stmt of stmts) {
+        const res = executeQueryCore(stmt, null);
+        if (!res.ok) {
+          return res;
+        }
+        if (res.kind === 'info' && res.message) {
+          lastInfoMessage = res.message;
+        }
+        lastResult = res;
+      }
+      if (!lastResult) {
+        return {
+          ok: false,
+          error: 'No se ejecutó ninguna instrucción.',
+          executionMs,
+        };
+      }
+      if (lastResult.kind === 'rows' && lastInfoMessage && !lastResult.message) {
+        return { ...lastResult, message: lastInfoMessage };
+      }
+      return lastResult;
+    }
+    return executeQueryCore(rawSql, null);
+  } finally {
+    activeDmlSession = prevSession;
+  }
 }
 
 function executeQueryCore(
@@ -2207,9 +2317,43 @@ function executeQueryCore(
     };
   }
 
-  // Friendly messages for write/DDL commands
+  // Execute DML / DDL / SET / SHOW WARNINGS / SHOW VARIABLES when a DML sandbox session is active
+  if (activeDmlSession) {
+    const dmlOutcome = executeDmlStatement(statementToRun, activeDmlSession, {
+      executeSelect: (sql) => executeQueryCore(sql, null),
+      evaluateExpr: (expr, row, tableName) =>
+        evaluateExpression(expr, row, tableName),
+      evaluateWhere: (whereExpr, row, tableName) =>
+        evaluateWhereCondition(whereExpr, row, tableName, []),
+      compareOrderValues,
+      splitTopLevelCommas,
+      findTopLevelKeyword,
+      matchesSqlLike: (v, p) => matchesSqlLike(v, p),
+    });
+    if (dmlOutcome.handled) {
+      if (!dmlOutcome.ok) {
+        return {
+          ok: false,
+          error: dmlOutcome.error,
+          hint: dmlOutcome.hint,
+          executionMs,
+        };
+      }
+      return {
+        ok: true,
+        kind: dmlOutcome.kind,
+        message: dmlOutcome.message,
+        columns: dmlOutcome.columns,
+        rows: dmlOutcome.rows,
+        executionMs,
+        normalizedQuery: dmlOutcome.normalizedQuery,
+      };
+    }
+  }
+
+  // Friendly messages for write/DDL commands (read-only mode)
   const firstWord = statementToRun.split(/\s+/)[0]?.toLowerCase() ?? '';
-  if (['insert', 'update', 'delete', 'drop', 'alter', 'truncate', 'create'].includes(firstWord)) {
+  if (['insert', 'update', 'delete', 'drop', 'alter', 'truncate', 'create', 'replace'].includes(firstWord)) {
     return {
       ok: false,
       error: `Este simulador es solo de lectura y no ejecuta ${firstWord.toUpperCase()}.`,
@@ -2277,7 +2421,7 @@ function executeQueryCore(
       return {
         ok: false,
         error: 'Escribiste FROM pero falta el nombre de la tabla.',
-        hint: `Tablas disponibles: ${TIENDA_TABLE_NAMES.join(', ')}.`,
+        hint: `Tablas disponibles: ${getAvailableTableNames().join(', ')}.`,
         executionMs,
       };
     }
@@ -2548,7 +2692,7 @@ function executeQueryCore(
       if (!baseRef) {
         return {
           ok: false,
-          error: `La tabla "${baseTableRaw}" no existe en tienda_mysql. Tablas disponibles: ${TIENDA_TABLE_NAMES.join(', ')}.`,
+          error: `La tabla "${baseTableRaw}" no existe en tienda_mysql. Tablas disponibles: ${getAvailableTableNames().join(', ')}.`,
           hint: 'Ejemplo: FROM pedidos p INNER JOIN clientes c ON p.cliente_id = c.id',
           executionMs,
         };
@@ -2578,7 +2722,7 @@ function executeQueryCore(
         cursorHeader = nextHeader;
       }
 
-      const baseRawRows = TIENDA_DATASET[baseRef.table];
+      const baseRawRows = getTableRowsByName(baseRef.table);
       let accumulatedKeys: string[] =
         baseRawRows.length > 0
           ? Object.keys(baseRawRows[0]).map((k) => `${baseRef.alias}.${k}`)
@@ -2598,12 +2742,12 @@ function executeQueryCore(
           if (!rightRef) {
             return {
               ok: false,
-              error: `La tabla "${step.rightRaw}" no existe en tienda_mysql. Tablas disponibles: ${TIENDA_TABLE_NAMES.join(', ')}.`,
+              error: `La tabla "${step.rightRaw}" no existe en tienda_mysql. Tablas disponibles: ${getAvailableTableNames().join(', ')}.`,
               hint: 'Ejemplo: INNER JOIN clientes cl ON p.cliente_id = cl.id',
               executionMs,
             };
           }
-          const rightRows = TIENDA_DATASET[rightRef.table];
+          const rightRows = getTableRowsByName(rightRef.table);
           const rightKeys =
             rightRows.length > 0
               ? Object.keys(rightRows[0]).map((k) => `${rightRef.alias}.${k}`)
@@ -2680,7 +2824,7 @@ function executeQueryCore(
       if (tableRefs.some((r) => !r)) {
         return {
           ok: false,
-          error: `Revisá los nombres de tablas en FROM. Tablas disponibles: ${TIENDA_TABLE_NAMES.join(', ')}.`,
+          error: `Revisá los nombres de tablas en FROM. Tablas disponibles: ${getAvailableTableNames().join(', ')}.`,
           executionMs,
         };
       }
@@ -2688,7 +2832,7 @@ function executeQueryCore(
       let combinedRows: SqlRow[] = [{}];
       const accumulatedKeys: string[] = [];
       for (const ref of validRefs) {
-        const rawRows = TIENDA_DATASET[ref.table];
+        const rawRows = getTableRowsByName(ref.table);
         if (rawRows.length > 0) {
           for (const key of Object.keys(rawRows[0])) {
             accumulatedKeys.push(`${ref.alias}.${key}`);
@@ -2716,12 +2860,12 @@ function executeQueryCore(
         return {
           ok: false,
           error: `La tabla "${rawTableToken}" no existe en tienda_mysql.`,
-          hint: `Tablas disponibles: ${TIENDA_TABLE_NAMES.join(', ')}.`,
+          hint: `Tablas disponibles: ${getAvailableTableNames().join(', ')}.`,
           executionMs,
         };
       }
       tableDisplayName = tableRef.table;
-      const rawRows = TIENDA_DATASET[tableRef.table];
+      const rawRows = getTableRowsByName(tableRef.table);
       // Prefix row keys with table alias (or table name) so qualified refs work and mixing real name with alias is caught
       sourceRows = rawRows.map((r) => {
         const prefixed: SqlRow = {};

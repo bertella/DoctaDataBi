@@ -583,6 +583,10 @@ export const SUBQUERIES_LESSONS: SubqueriesLessonMeta[] = [
       ],
       storageKeyChallenges: 'doctadatabi_lesson_8_4_challenges',
       storageKeyCompleted: 'doctadatabi_lesson_8_4_completed',
+      nextLesson: {
+        label: 'Ir a Lección 9.1 · INSERT',
+        to: '/campus/leccion-9-1',
+      },
       sections: [
         {
           id: 'any-minimo',
