@@ -5,6 +5,7 @@ import {
 } from './tiendaDataset';
 
 export interface DmlForeignKey {
+  name?: string;
   column: string;
   refTable: string;
   refColumn: string;
@@ -14,12 +15,18 @@ export interface DmlForeignKey {
 export interface DmlTableSchema {
   name: string;
   columns: string[];
+  columnTypes?: Record<string, string>;
   primaryKey: string | null;
+  compositePrimaryKey?: string[];
   autoIncrementCol: string | null;
   uniqueCols: string[];
+  uniqueConstraints?: Record<string, string>;
   notNullCols: string[];
   defaults: Record<string, SqlPrimitive | 'CURRENT_TIMESTAMP'>;
   foreignKeys: DmlForeignKey[];
+  checks?: Array<{ name: string; expr: string }>;
+  isTemporary?: boolean;
+  comment?: string;
 }
 
 export interface DmlWarning {
@@ -28,9 +35,71 @@ export interface DmlWarning {
   Message: string;
 }
 
+export type DmlViewAlgorithm = 'UNDEFINED' | 'MERGE' | 'TEMPTABLE';
+
+export interface DmlViewDef {
+  name: string;
+  query: string;
+  algorithm: DmlViewAlgorithm;
+  checkOption: boolean;
+  isUpdatable: boolean;
+  baseTable: string | null;
+  hasJoin: boolean;
+  whereClause: string | null;
+}
+
+export interface DmlProcParam {
+  mode: 'IN' | 'OUT' | 'INOUT';
+  name: string;
+  type: string;
+}
+
+export interface DmlProcedureDef {
+  name: string;
+  params: DmlProcParam[];
+  body: string;
+  comment: string;
+  sqlSecurity: 'DEFINER' | 'INVOKER';
+  dataAccess: 'CONTAINS SQL' | 'NO SQL' | 'READS SQL DATA' | 'MODIFIES SQL DATA';
+  deterministic: boolean;
+  definer: string;
+  created: string;
+  lastAltered: string;
+}
+
+export interface DmlFunctionDef {
+  name: string;
+  params: Array<{ name: string; type: string }>;
+  returnType: string;
+  body: string;
+  comment: string;
+  sqlSecurity: 'DEFINER' | 'INVOKER';
+  dataAccess: 'CONTAINS SQL' | 'NO SQL' | 'READS SQL DATA' | 'MODIFIES SQL DATA';
+  deterministic: boolean;
+  definer: string;
+  created: string;
+  lastAltered: string;
+}
+
+export interface DmlTriggerDef {
+  name: string;
+  timing: 'BEFORE' | 'AFTER';
+  event: 'INSERT' | 'UPDATE' | 'DELETE';
+  table: string;
+  body: string;
+  order: number;
+  definer: string;
+  created: string;
+}
+
 export interface DmlSession {
   tables: Record<string, SqlRow[]>;
   schemas: Record<string, DmlTableSchema>;
+  views: Record<string, DmlViewDef>;
+  procedures: Record<string, DmlProcedureDef>;
+  functions: Record<string, DmlFunctionDef>;
+  triggers: Record<string, DmlTriggerDef>;
+  sessionVars: Record<string, SqlPrimitive>;
   nextAutoId: Record<string, number>;
   lastInsertId: number;
   warnings: DmlWarning[];
@@ -42,6 +111,12 @@ const CORE_SCHEMAS: Record<string, DmlTableSchema> = {
   categorias: {
     name: 'categorias',
     columns: ['id', 'nombre', 'descripcion', 'categoria_padre_id'],
+    columnTypes: {
+      id: 'int',
+      nombre: 'varchar(100)',
+      descripcion: 'text',
+      categoria_padre_id: 'int',
+    },
     primaryKey: 'id',
     autoIncrementCol: 'id',
     uniqueCols: [],
@@ -52,6 +127,7 @@ const CORE_SCHEMAS: Record<string, DmlTableSchema> = {
     },
     foreignKeys: [
       {
+        name: 'fk_categorias_padre',
         column: 'categoria_padre_id',
         refTable: 'categorias',
         refColumn: 'id',
@@ -62,6 +138,13 @@ const CORE_SCHEMAS: Record<string, DmlTableSchema> = {
   productos: {
     name: 'productos',
     columns: ['id', 'nombre', 'precio', 'stock', 'categoria_id'],
+    columnTypes: {
+      id: 'int',
+      nombre: 'varchar(200)',
+      precio: 'decimal(10,2)',
+      stock: 'int',
+      categoria_id: 'int',
+    },
     primaryKey: 'id',
     autoIncrementCol: 'id',
     uniqueCols: [],
@@ -71,6 +154,7 @@ const CORE_SCHEMAS: Record<string, DmlTableSchema> = {
     },
     foreignKeys: [
       {
+        name: 'fk_productos_categoria',
         column: 'categoria_id',
         refTable: 'categorias',
         refColumn: 'id',
@@ -81,6 +165,14 @@ const CORE_SCHEMAS: Record<string, DmlTableSchema> = {
   clientes: {
     name: 'clientes',
     columns: ['id', 'nombre', 'apellidos', 'email', 'telefono', 'ciudad'],
+    columnTypes: {
+      id: 'int',
+      nombre: 'varchar(100)',
+      apellidos: 'varchar(100)',
+      email: 'varchar(150)',
+      telefono: 'varchar(20)',
+      ciudad: 'varchar(100)',
+    },
     primaryKey: 'id',
     autoIncrementCol: 'id',
     uniqueCols: ['email'],
@@ -103,6 +195,16 @@ const CORE_SCHEMAS: Record<string, DmlTableSchema> = {
       'fecha_contratacion',
       'supervisor_id',
     ],
+    columnTypes: {
+      id: 'int',
+      nombre: 'varchar(100)',
+      apellidos: 'varchar(100)',
+      email: 'varchar(150)',
+      puesto: 'varchar(100)',
+      salario: 'decimal(10,2)',
+      fecha_contratacion: 'date',
+      supervisor_id: 'int',
+    },
     primaryKey: 'id',
     autoIncrementCol: 'id',
     uniqueCols: ['email'],
@@ -113,6 +215,7 @@ const CORE_SCHEMAS: Record<string, DmlTableSchema> = {
     },
     foreignKeys: [
       {
+        name: 'fk_empleados_supervisor',
         column: 'supervisor_id',
         refTable: 'empleados',
         refColumn: 'id',
@@ -123,6 +226,14 @@ const CORE_SCHEMAS: Record<string, DmlTableSchema> = {
   pedidos: {
     name: 'pedidos',
     columns: ['id', 'cliente_id', 'empleado_id', 'fecha_pedido', 'total', 'estado'],
+    columnTypes: {
+      id: 'int',
+      cliente_id: 'int',
+      empleado_id: 'int',
+      fecha_pedido: 'datetime',
+      total: 'decimal(10,2)',
+      estado: "enum('pendiente','procesando','enviado','entregado','cancelado')",
+    },
     primaryKey: 'id',
     autoIncrementCol: 'id',
     uniqueCols: [],
@@ -133,12 +244,14 @@ const CORE_SCHEMAS: Record<string, DmlTableSchema> = {
     },
     foreignKeys: [
       {
+        name: 'fk_pedidos_cliente',
         column: 'cliente_id',
         refTable: 'clientes',
         refColumn: 'id',
         onDelete: 'RESTRICT',
       },
       {
+        name: 'fk_pedidos_empleado',
         column: 'empleado_id',
         refTable: 'empleados',
         refColumn: 'id',
@@ -183,6 +296,11 @@ export function createDmlSession(): DmlSession {
   return {
     tables,
     schemas,
+    views: {},
+    procedures: {},
+    functions: {},
+    triggers: {},
+    sessionVars: {},
     nextAutoId,
     lastInsertId: 0,
     warnings: [],

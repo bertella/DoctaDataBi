@@ -6,14 +6,18 @@ import {
   type TableName,
 } from './tiendaDataset';
 import { executeDmlStatement } from './dmlExecutor';
+import { evaluateStoredFunction } from './routineAndTriggerExecutor';
 import type { DmlSession } from './dmlSession';
 
 let activeDmlSession: DmlSession | null = null;
+const viewEvalStack = new Set<string>();
 
 function getAvailableTableNames(): string[] {
-  return activeDmlSession
-    ? Object.keys(activeDmlSession.schemas)
-    : TIENDA_TABLE_NAMES;
+  if (!activeDmlSession) return TIENDA_TABLE_NAMES;
+  return [
+    ...Object.keys(activeDmlSession.schemas),
+    ...Object.keys(activeDmlSession.views),
+  ];
 }
 
 function getTableRowsByName(tableName: string): SqlRow[] {
@@ -21,6 +25,146 @@ function getTableRowsByName(tableName: string): SqlRow[] {
     return activeDmlSession.tables[tableName] ?? [];
   }
   return TIENDA_DATASET[tableName as TableName] ?? [];
+}
+
+function resolveTableOrViewRows(
+  tableName: string
+): { ok: true; rows: SqlRow[] } | { ok: false; error: string; hint?: string } {
+  if (tableName === 'information_schema.views') {
+    const viewDefs = activeDmlSession ? Object.values(activeDmlSession.views) : [];
+    const rows: SqlRow[] = viewDefs.map((v) => ({
+      TABLE_CATALOG: 'def',
+      TABLE_SCHEMA: 'tienda_mysql',
+      TABLE_NAME: v.name,
+      VIEW_DEFINITION: v.query,
+      CHECK_OPTION: v.checkOption ? 'CASCADED' : 'NONE',
+      IS_UPDATABLE: v.isUpdatable ? 'YES' : 'NO',
+      ALGORITHM: v.algorithm,
+    }));
+    return { ok: true, rows };
+  }
+
+  if (tableName === 'information_schema.routines') {
+    const procDefs = activeDmlSession ? Object.values(activeDmlSession.procedures) : [];
+    const fnDefs = activeDmlSession ? Object.values(activeDmlSession.functions) : [];
+    const procRows: SqlRow[] = procDefs.map((p) => ({
+      ROUTINE_CATALOG: 'def',
+      ROUTINE_SCHEMA: 'tienda_mysql',
+      ROUTINE_NAME: p.name,
+      ROUTINE_TYPE: 'PROCEDURE',
+      DATA_TYPE: null,
+      DTD_IDENTIFIER: null,
+      ROUTINE_DEFINITION: `BEGIN ${p.body} END`,
+      ROUTINE_COMMENT: p.comment,
+      SQL_SECURITY_TYPE: p.sqlSecurity,
+      SECURITY_TYPE: p.sqlSecurity,
+      SQL_DATA_ACCESS: p.dataAccess,
+      IS_DETERMINISTIC: p.deterministic ? 'YES' : 'NO',
+      DEFINER: p.definer,
+      CREATED: p.created,
+      LAST_ALTERED: p.lastAltered,
+    }));
+    const fnRows: SqlRow[] = fnDefs.map((f) => ({
+      ROUTINE_CATALOG: 'def',
+      ROUTINE_SCHEMA: 'tienda_mysql',
+      ROUTINE_NAME: f.name,
+      ROUTINE_TYPE: 'FUNCTION',
+      DATA_TYPE: f.returnType.replace(/\([^)]*\)/g, '').trim().toLowerCase(),
+      DTD_IDENTIFIER: f.returnType.toLowerCase(),
+      ROUTINE_DEFINITION: `BEGIN ${f.body} END`,
+      ROUTINE_COMMENT: f.comment,
+      SQL_SECURITY_TYPE: f.sqlSecurity,
+      SECURITY_TYPE: f.sqlSecurity,
+      SQL_DATA_ACCESS: f.dataAccess,
+      IS_DETERMINISTIC: f.deterministic ? 'YES' : 'NO',
+      DEFINER: f.definer,
+      CREATED: f.created,
+      LAST_ALTERED: f.lastAltered,
+    }));
+    return { ok: true, rows: [...procRows, ...fnRows] };
+  }
+
+  if (tableName === 'information_schema.parameters') {
+    const rows: SqlRow[] = [];
+    if (activeDmlSession) {
+      for (const f of Object.values(activeDmlSession.functions)) {
+        f.params.forEach((p, idx) => {
+          rows.push({
+            SPECIFIC_CATALOG: 'def',
+            SPECIFIC_SCHEMA: 'tienda_mysql',
+            SPECIFIC_NAME: f.name,
+            ORDINAL_POSITION: idx + 1,
+            PARAMETER_MODE: 'IN',
+            PARAMETER_NAME: p.name,
+            DATA_TYPE: p.type.replace(/\([^)]*\)/g, '').trim().toLowerCase(),
+            DTD_IDENTIFIER: p.type.toLowerCase(),
+            ROUTINE_TYPE: 'FUNCTION',
+          });
+        });
+      }
+      for (const pr of Object.values(activeDmlSession.procedures)) {
+        pr.params.forEach((p, idx) => {
+          rows.push({
+            SPECIFIC_CATALOG: 'def',
+            SPECIFIC_SCHEMA: 'tienda_mysql',
+            SPECIFIC_NAME: pr.name,
+            ORDINAL_POSITION: idx + 1,
+            PARAMETER_MODE: p.mode,
+            PARAMETER_NAME: p.name,
+            DATA_TYPE: p.type.replace(/\([^)]*\)/g, '').trim().toLowerCase(),
+            DTD_IDENTIFIER: p.type.toLowerCase(),
+            ROUTINE_TYPE: 'PROCEDURE',
+          });
+        });
+      }
+    }
+    return { ok: true, rows };
+  }
+
+  if (tableName === 'information_schema.triggers') {
+    const trDefs = activeDmlSession ? Object.values(activeDmlSession.triggers) : [];
+    const rows: SqlRow[] = trDefs.map((t) => ({
+      TRIGGER_CATALOG: 'def',
+      TRIGGER_SCHEMA: 'tienda_mysql',
+      TRIGGER_NAME: t.name,
+      EVENT_MANIPULATION: t.event,
+      EVENT_OBJECT_CATALOG: 'def',
+      EVENT_OBJECT_SCHEMA: 'tienda_mysql',
+      EVENT_OBJECT_TABLE: t.table,
+      ACTION_ORDER: t.order,
+      ACTION_STATEMENT: `BEGIN ${t.body} END`,
+      ACTION_TIMING: t.timing,
+      CREATED: t.created,
+      DEFINER: t.definer,
+    }));
+    return { ok: true, rows };
+  }
+
+  const viewDef = activeDmlSession?.views[tableName];
+  if (viewDef) {
+    if (viewEvalStack.has(tableName)) {
+      return {
+        ok: false,
+        error: `ERROR 1356 (HY000): View 'tienda_mysql.${tableName}' references invalid table(s) or column(s) (referencia circular).`,
+      };
+    }
+    viewEvalStack.add(tableName);
+    try {
+      const res = executeQueryCore(viewDef.query, null);
+      if (!res.ok || res.kind !== 'rows') {
+        return {
+          ok: false,
+          error: `ERROR 1356 (HY000): View 'tienda_mysql.${tableName}' references invalid table(s) or column(s) or function(s) or definer/invoker of view lack rights to use them.`,
+          hint: !res.ok ? res.error : 'Revisá si alguna tabla o vista base fue eliminada o renombrada.',
+        };
+      }
+      return { ok: true, rows: res.rows };
+    } finally {
+      viewEvalStack.delete(tableName);
+    }
+  }
+
+  return { ok: true, rows: getTableRowsByName(tableName) };
 }
 
 export interface SqlSuccessResult {
@@ -46,7 +190,7 @@ type ExprToken =
   | { type: 'number'; value: number }
   | { type: 'string'; value: string }
   | { type: 'ident'; value: string }
-  | { type: 'op'; value: '+' | '-' | '*' | '/' }
+  | { type: 'op'; value: '+' | '-' | '*' | '/' | '%' }
   | { type: 'cmp'; value: '=' | '!=' | '<>' | '>' | '>=' | '<' | '<=' | '<=>' }
   | { type: 'lparen' }
   | { type: 'rparen' }
@@ -123,39 +267,66 @@ function stripSqlComments(sql: string): string {
 
 function splitStatements(sql: string): string[] {
   const statements: string[] = [];
+  let delimiter = ';';
   let current = '';
   let inSingle = false;
   let inDouble = false;
+  const len = sql.length;
 
-  for (let i = 0; i < sql.length; i += 1) {
+  let i = 0;
+  while (i < len) {
+    // Check for standalone DELIMITER <token> directive at start of a line (outside quotes)
+    if (!inSingle && !inDouble && (i === 0 || sql[i - 1] === '\n' || sql[i - 1] === '\r')) {
+      let lineEnd = sql.indexOf('\n', i);
+      if (lineEnd === -1) lineEnd = len;
+      const rawLine = sql.slice(i, lineEnd);
+      const delimMatch = rawLine.match(/^\s*delimiter\s+(\S+)\s*$/i);
+      if (delimMatch) {
+        if (current.trim()) {
+          statements.push(current.trim());
+          current = '';
+        }
+        delimiter = delimMatch[1];
+        i = lineEnd + 1;
+        continue;
+      }
+    }
+
     const ch = sql[i];
     const next = sql[i + 1];
 
     if (!inSingle && !inDouble) {
       if (ch === "'") inSingle = true;
       else if (ch === '"') inDouble = true;
-      else if (ch === ';') {
+      else if (sql.startsWith(delimiter, i)) {
         if (current.trim()) statements.push(current.trim());
         current = '';
+        i += delimiter.length;
+        continue;
+      } else if (delimiter === ';' && ch === '\\' && next === 'G') {
+        if (current.trim()) statements.push(current.trim());
+        current = '';
+        i += 2;
         continue;
       }
     } else if (inSingle) {
       if (ch === "'" && next === "'") {
         current += "''";
-        i += 1;
+        i += 2;
         continue;
       }
       if (ch === "'") inSingle = false;
     } else if (inDouble) {
       if (ch === '"' && next === '"') {
         current += '""';
-        i += 1;
+        i += 2;
         continue;
       }
       if (ch === '"') inDouble = false;
     }
 
     current += ch;
+    i += 1;
   }
 
   if (current.trim()) statements.push(current.trim());
@@ -391,6 +562,18 @@ function tokenizeExpressionWithSpans(expr: string): {
       continue;
     }
 
+    if (ch === '@' && /[a-zA-Z_]/.test(expr[i + 1] ?? '')) {
+      let ident = '@';
+      i += 1;
+      while (i < expr.length && /[a-zA-Z0-9_]/.test(expr[i])) {
+        ident += expr[i];
+        i += 1;
+      }
+      tokens.push({ type: 'ident', value: ident });
+      spans.push({ start, end: i });
+      continue;
+    }
+
     if (/[a-zA-Z_]/.test(ch)) {
       let ident = '';
       while (i < expr.length && /[a-zA-Z0-9_]/.test(expr[i])) {
@@ -456,7 +639,7 @@ function tokenizeExpressionWithSpans(expr: string): {
       continue;
     }
 
-    if (ch === '+' || ch === '-' || ch === '*' || ch === '/') {
+    if (ch === '+' || ch === '-' || ch === '*' || ch === '/' || ch === '%') {
       tokens.push({ type: 'op', value: ch });
       i += 1;
       spans.push({ start, end: i });
@@ -510,6 +693,102 @@ function formatNowMysql(): string {
 function roundFloat(val: number): number {
   if (Number.isInteger(val)) return val;
   return Number(val.toFixed(4));
+}
+
+const UTF8_ENCODER = new TextEncoder();
+
+function utf8ByteLength(str: string): number {
+  return UTF8_ENCODER.encode(str).length;
+}
+
+function toCodePoints(str: string): string[] {
+  return Array.from(str);
+}
+
+function mysqlRoundNumber(num: number, decimals: number): number {
+  if (!Number.isFinite(num)) return num;
+  const d = Number.isFinite(decimals) ? Math.trunc(decimals) : 0;
+  if (d >= 0) {
+    const factor = Math.pow(10, d);
+    const sign = num < 0 ? -1 : 1;
+    const res = sign * (Math.round(Math.abs(num) * factor + Number.EPSILON * 10) / factor);
+    return Object.is(res, -0) ? 0 : res;
+  }
+  const factor = Math.pow(10, -d);
+  const sign = num < 0 ? -1 : 1;
+  const res = sign * Math.round(Math.abs(num) / factor) * factor;
+  return Object.is(res, -0) ? 0 : res;
+}
+
+function mysqlTruncateNumber(num: number, decimals: number): number {
+  if (!Number.isFinite(num)) return num;
+  const d = Number.isFinite(decimals) ? Math.trunc(decimals) : 0;
+  if (d >= 0) {
+    const factor = Math.pow(10, d);
+    const res = Math.trunc(num * factor + (num >= 0 ? 1e-12 : -1e-12)) / factor;
+    return Object.is(res, -0) ? 0 : res;
+  }
+  const factor = Math.pow(10, -d);
+  const res = Math.trunc(num / factor) * factor;
+  return Object.is(res, -0) ? 0 : res;
+}
+
+function seededRandom(seed: number): number {
+  let t = (Math.floor(seed) + 0x6d2b79f5) | 0;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+function addMysqlInterval(
+  dateVal: SqlPrimitive,
+  amount: number,
+  unitRaw: string,
+  sign: 1 | -1
+): string | null {
+  const parts = parseMysqlDateParts(dateVal);
+  if (!parts || !Number.isFinite(amount)) return null;
+  const timeMatch = String(dateVal).match(/(\d{2}):(\d{2}):(\d{2})/);
+  const hh = timeMatch ? Number(timeMatch[1]) : 0;
+  const mm = timeMatch ? Number(timeMatch[2]) : 0;
+  const ss = timeMatch ? Number(timeMatch[3]) : 0;
+  const dt = new Date(Date.UTC(parts.year, parts.month - 1, parts.day, hh, mm, ss));
+  const delta = Math.trunc(amount) * sign;
+  const unit = unitRaw.toUpperCase();
+  if (unit === 'DAY') dt.setUTCDate(dt.getUTCDate() + delta);
+  else if (unit === 'WEEK') dt.setUTCDate(dt.getUTCDate() + delta * 7);
+  else if (unit === 'MONTH') dt.setUTCMonth(dt.getUTCMonth() + delta);
+  else if (unit === 'YEAR') dt.setUTCFullYear(dt.getUTCFullYear() + delta);
+  else if (unit === 'HOUR') dt.setUTCHours(dt.getUTCHours() + delta);
+  else if (unit === 'MINUTE') dt.setUTCMinutes(dt.getUTCMinutes() + delta);
+  else if (unit === 'SECOND') dt.setUTCSeconds(dt.getUTCSeconds() + delta);
+  else return null;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const dateStr = `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`;
+  if (timeMatch || unit === 'HOUR' || unit === 'MINUTE' || unit === 'SECOND') {
+    return `${dateStr} ${pad(dt.getUTCHours())}:${pad(dt.getUTCMinutes())}:${pad(dt.getUTCSeconds())}`;
+  }
+  return dateStr;
+}
+
+function applyMysqlTrim(
+  str: string,
+  mode: 'BOTH' | 'LEADING' | 'TRAILING',
+  remstr: string
+): string {
+  if (!remstr) return str;
+  let result = str;
+  if (mode === 'BOTH' || mode === 'LEADING') {
+    while (result.startsWith(remstr)) {
+      result = result.slice(remstr.length);
+    }
+  }
+  if (mode === 'BOTH' || mode === 'TRAILING') {
+    while (result.endsWith(remstr)) {
+      result = result.slice(0, result.length - remstr.length);
+    }
+  }
+  return result;
 }
 
 function resolveColumnValue(
@@ -820,21 +1099,68 @@ function evaluateAggregateFunction(
   }
 
   if (fnName === 'group_concat') {
+    let body = innerExpr;
+    let separator = ',';
+    const sepMatch = body.match(/\s+separator\s+(['"])([\s\S]*?)\1\s*$/i);
+    if (sepMatch) {
+      separator = sepMatch[2].replace(/\\n/g, '\n');
+      body = body.slice(0, sepMatch.index).trim();
+    }
+
+    let orderExpr: string | null = null;
+    let orderDir: 'ASC' | 'DESC' = 'ASC';
+    const orderIdx = findTopLevelKeyword(body, 'ORDER');
+    if (orderIdx !== -1) {
+      const afterOrder = body.slice(orderIdx + 5).trim();
+      if (/^by\b/i.test(afterOrder)) {
+        const orderSpec = afterOrder.slice(2).trim();
+        const dirMatch = orderSpec.match(/^([\s\S]+?)\s+(asc|desc)$/i);
+        if (dirMatch) {
+          orderExpr = dirMatch[1].trim();
+          orderDir = dirMatch[2].toUpperCase() === 'DESC' ? 'DESC' : 'ASC';
+        } else {
+          orderExpr = orderSpec;
+        }
+        body = body.slice(0, orderIdx).trim();
+      }
+    }
+
+    const argExprs = splitTopLevelCommas(body);
+    const entries: Array<{ text: string; sortKey: SqlPrimitive; key: string }> = [];
     const seen = new Set<string>();
-    const values: string[] = [];
+
     for (const r of rows) {
-      const val = evaluateWithTokens(innerExpr, r, aggContext.tableName, {
-        expectBoolean: true,
-      });
-      if (val === null || val === undefined) continue;
+      const parts: string[] = [];
+      let allNull = true;
+      for (const ae of argExprs) {
+        const val = evaluateWithTokens(ae.trim(), r, aggContext.tableName, {
+          expectBoolean: true,
+        });
+        if (val !== null && val !== undefined) {
+          allNull = false;
+          parts.push(String(val));
+        }
+      }
+      if (allNull) continue;
+      const text = parts.join('');
+      const key = text;
       if (isDistinct) {
-        const key = buildSqlValueKey(val);
         if (seen.has(key)) continue;
         seen.add(key);
       }
-      values.push(String(val));
+      const sortKey = orderExpr
+        ? evaluateWithTokens(orderExpr, r, aggContext.tableName, {
+            expectBoolean: true,
+          })
+        : text;
+      entries.push({ text, sortKey, key });
     }
-    return values.length > 0 ? values.join(',') : null;
+
+    if (orderExpr) {
+      entries.sort((a, b) => compareOrderValues(a.sortKey, b.sortKey, orderDir));
+    }
+
+    return entries.length > 0 ? entries.map((e) => e.text).join(separator) : null;
   }
 
   throw new Error(`La función de agregación "${fnName.toUpperCase()}()" no está disponible.`);
@@ -1208,9 +1534,14 @@ function evaluateWithTokens(
 
     while (true) {
       const nextTok = peek();
-      if (nextTok?.type !== 'op' || (nextTok.value !== '*' && nextTok.value !== '/')) {
+      const isModKeyword = nextTok?.type === 'ident' && nextTok.value.toLowerCase() === 'mod';
+      const isMulDivOp =
+        nextTok?.type === 'op' &&
+        (nextTok.value === '*' || nextTok.value === '/' || nextTok.value === '%');
+      if (!isMulDivOp && !isModKeyword) {
         break;
       }
+      const opValue = isModKeyword ? '%' : (nextTok as { type: 'op'; value: '*' | '/' | '%' }).value;
       consume();
       const right = parsePrimary();
       if (left === null || right === null) {
@@ -1220,12 +1551,14 @@ function evaluateWithTokens(
       const lNum = Number(left);
       const rNum = Number(right);
       if (Number.isNaN(lNum) || Number.isNaN(rNum)) {
-        throw new Error(`No se puede aplicar "${nextTok.value}" sobre texto.`);
+        throw new Error(`No se puede aplicar "${isModKeyword ? 'MOD' : opValue}" sobre texto.`);
       }
-      if (nextTok.value === '/' && rNum === 0) {
+      if ((opValue === '/' || opValue === '%') && rNum === 0) {
         return null;
       }
-      left = roundFloat(nextTok.value === '*' ? lNum * rNum : lNum / rNum);
+      if (opValue === '*') left = roundFloat(lNum * rNum);
+      else if (opValue === '/') left = roundFloat(lNum / rNum);
+      else left = roundFloat(lNum % rNum);
     }
 
     return left;
@@ -1408,6 +1741,67 @@ function evaluateWithTokens(
           return cond ? thenVal : elseVal;
         }
 
+        // TRIM([{BOTH | LEADING | TRAILING} [remstr] FROM] str)
+        if (lower === 'trim') {
+          const rawArgs = consumeRawParenArgs().trim();
+          if (!rawArgs) {
+            throw new Error('TRIM() recibe al menos una cadena.');
+          }
+          const fromIdx = findTopLevelKeyword(rawArgs, 'FROM');
+          let mode: 'BOTH' | 'LEADING' | 'TRAILING' = 'BOTH';
+          let remstr = ' ';
+          let targetExpr = rawArgs;
+          if (fromIdx !== -1) {
+            const spec = rawArgs.slice(0, fromIdx).trim();
+            targetExpr = rawArgs.slice(fromIdx + 4).trim();
+            const dirMatch = spec.match(/^(both|leading|trailing)(?:\s+([\s\S]+))?$/i);
+            if (dirMatch) {
+              mode = dirMatch[1].toUpperCase() as 'BOTH' | 'LEADING' | 'TRAILING';
+              if (dirMatch[2]) {
+                const evaluatedRem = evaluateWithTokens(dirMatch[2].trim(), row, tableName, {
+                  aggContext: options?.aggContext,
+                });
+                if (evaluatedRem === null) return null;
+                remstr = String(evaluatedRem);
+              }
+            } else if (spec.length > 0) {
+              const evaluatedRem = evaluateWithTokens(spec, row, tableName, {
+                aggContext: options?.aggContext,
+              });
+              if (evaluatedRem === null) return null;
+              remstr = String(evaluatedRem);
+            }
+          }
+          const evaluatedTarget = evaluateWithTokens(targetExpr, row, tableName, {
+            aggContext: options?.aggContext,
+          });
+          if (evaluatedTarget === null) return null;
+          return applyMysqlTrim(String(evaluatedTarget), mode, remstr);
+        }
+
+        // DATE_ADD(date, INTERVAL n unit) / DATE_SUB(date, INTERVAL n unit)
+        if (lower === 'date_add' || lower === 'date_sub') {
+          const rawArgs = consumeRawParenArgs().trim();
+          const commaParts = splitTopLevelCommas(rawArgs);
+          if (commaParts.length !== 2) {
+            throw new Error(`${tok.value.toUpperCase()}() recibe 2 argumentos: (fecha, INTERVAL n unidad).`);
+          }
+          const dateVal = evaluateWithTokens(commaParts[0].trim(), row, tableName, {
+            aggContext: options?.aggContext,
+          });
+          const intervalMatch = commaParts[1]
+            .trim()
+            .match(/^interval\s+([\s\S]+?)\s+(day|week|month|year|hour|minute|second)s?$/i);
+          if (!intervalMatch) {
+            throw new Error(`Sintaxis de INTERVAL inválida en ${tok.value.toUpperCase()}().`);
+          }
+          const amountVal = evaluateWithTokens(intervalMatch[1].trim(), row, tableName, {
+            aggContext: options?.aggContext,
+          });
+          if (dateVal === null || amountVal === null) return null;
+          return addMysqlInterval(dateVal, Number(amountVal), intervalMatch[2], lower === 'date_add' ? 1 : -1);
+        }
+
         consume(); // '('
         const args: SqlPrimitive[] = [];
         if (peek()?.type !== 'rparen') {
@@ -1441,8 +1835,11 @@ function evaluateWithTokens(
             .map((a) => String(a))
             .join(String(sep));
         }
-        if (lower === 'now') {
+        if (lower === 'now' || lower === 'current_timestamp') {
           return formatNowMysql();
+        }
+        if (lower === 'curdate' || lower === 'current_date') {
+          return formatNowMysql().slice(0, 10);
         }
         if (lower === 'last_insert_id') {
           return activeDmlSession ? activeDmlSession.lastInsertId : 0;
@@ -1453,22 +1850,169 @@ function evaluateWithTokens(
         if (lower === 'database') {
           return 'tienda_mysql';
         }
-        if (lower === 'upper') {
-          if (args.length !== 1) throw new Error('UPPER() recibe exactamente 1 argumento.');
+        if (lower === 'upper' || lower === 'ucase') {
+          if (args.length !== 1) throw new Error(`${tok.value.toUpperCase()}() recibe exactamente 1 argumento.`);
           return args[0] === null ? null : String(args[0]).toUpperCase();
         }
-        if (lower === 'lower') {
-          if (args.length !== 1) throw new Error('LOWER() recibe exactamente 1 argumento.');
+        if (lower === 'lower' || lower === 'lcase') {
+          if (args.length !== 1) throw new Error(`${tok.value.toUpperCase()}() recibe exactamente 1 argumento.`);
           return args[0] === null ? null : String(args[0]).toLowerCase();
+        }
+        if (lower === 'length') {
+          if (args.length !== 1) throw new Error('LENGTH() recibe exactamente 1 argumento.');
+          return args[0] === null ? null : utf8ByteLength(String(args[0]));
+        }
+        if (lower === 'char_length' || lower === 'character_length') {
+          if (args.length !== 1) throw new Error(`${tok.value.toUpperCase()}() recibe exactamente 1 argumento.`);
+          return args[0] === null ? null : toCodePoints(String(args[0])).length;
+        }
+        if (lower === 'left') {
+          if (args.length !== 2) throw new Error('LEFT() recibe exactamente 2 argumentos: LEFT(cadena, longitud).');
+          if (args[0] === null || args[1] === null) return null;
+          const len = Math.trunc(Number(args[1]));
+          if (Number.isNaN(len) || len <= 0) return '';
+          return toCodePoints(String(args[0])).slice(0, len).join('');
+        }
+        if (lower === 'right') {
+          if (args.length !== 2) throw new Error('RIGHT() recibe exactamente 2 argumentos: RIGHT(cadena, longitud).');
+          if (args[0] === null || args[1] === null) return null;
+          const len = Math.trunc(Number(args[1]));
+          if (Number.isNaN(len) || len <= 0) return '';
+          const chars = toCodePoints(String(args[0]));
+          return len >= chars.length ? chars.join('') : chars.slice(chars.length - len).join('');
+        }
+        if (lower === 'ltrim') {
+          if (args.length !== 1) throw new Error('LTRIM() recibe exactamente 1 argumento.');
+          return args[0] === null ? null : applyMysqlTrim(String(args[0]), 'LEADING', ' ');
+        }
+        if (lower === 'rtrim') {
+          if (args.length !== 1) throw new Error('RTRIM() recibe exactamente 1 argumento.');
+          return args[0] === null ? null : applyMysqlTrim(String(args[0]), 'TRAILING', ' ');
+        }
+        if (lower === 'substring' || lower === 'substr') {
+          if (args.length < 2 || args.length > 3) {
+            throw new Error(`${tok.value.toUpperCase()}() recibe 2 o 3 argumentos: (cadena, inicio[, longitud]).`);
+          }
+          if (args[0] === null || args[1] === null || (args.length === 3 && args[2] === null)) return null;
+          const chars = toCodePoints(String(args[0]));
+          const rawPos = Math.trunc(Number(args[1]));
+          if (Number.isNaN(rawPos) || rawPos === 0) return '';
+          const startIdx = rawPos > 0 ? rawPos - 1 : chars.length + rawPos;
+          if (startIdx < 0 || startIdx >= chars.length) return '';
+          if (args.length === 2) {
+            return chars.slice(startIdx).join('');
+          }
+          const len = Math.trunc(Number(args[2]));
+          if (Number.isNaN(len) || len <= 0) return '';
+          return chars.slice(startIdx, startIdx + len).join('');
+        }
+        if (lower === 'substring_index') {
+          if (args.length !== 3) {
+            throw new Error('SUBSTRING_INDEX() recibe 3 argumentos: (cadena, delimitador, cantidad).');
+          }
+          if (args[0] === null || args[1] === null || args[2] === null) return null;
+          const str = String(args[0]);
+          const delim = String(args[1]);
+          const count = Math.trunc(Number(args[2]));
+          if (!delim || count === 0) return '';
+          const parts = str.split(delim);
+          if (count > 0) return parts.slice(0, count).join(delim);
+          return parts.slice(Math.max(0, parts.length + count)).join(delim);
+        }
+        if (lower === 'instr') {
+          if (args.length !== 2) throw new Error('INSTR() recibe exactamente 2 argumentos: INSTR(cadena, subcadena).');
+          if (args[0] === null || args[1] === null) return null;
+          const hay = String(args[0]).toLowerCase();
+          const needle = String(args[1]).toLowerCase();
+          const idx = hay.indexOf(needle);
+          return idx === -1 ? 0 : toCodePoints(hay.slice(0, idx)).length + 1;
+        }
+        if (lower === 'locate') {
+          if (args.length < 2 || args.length > 3) {
+            throw new Error('LOCATE() recibe 2 o 3 argumentos: LOCATE(subcadena, cadena[, inicio]).');
+          }
+          if (args[0] === null || args[1] === null || (args.length === 3 && args[2] === null)) return null;
+          const needle = String(args[0]).toLowerCase();
+          const hay = String(args[1]).toLowerCase();
+          const startPos = args.length === 3 ? Math.max(1, Math.trunc(Number(args[2]))) : 1;
+          const hayChars = toCodePoints(hay);
+          const sliced = hayChars.slice(startPos - 1).join('');
+          const relIdx = sliced.indexOf(needle);
+          if (relIdx === -1) return 0;
+          return startPos + toCodePoints(sliced.slice(0, relIdx)).length;
+        }
+        if (lower === 'replace') {
+          if (args.length !== 3) {
+            throw new Error('REPLACE() recibe 3 argumentos: REPLACE(cadena, buscar, reemplazo).');
+          }
+          if (args[0] === null || args[1] === null || args[2] === null) return null;
+          const fromStr = String(args[1]);
+          if (!fromStr) return String(args[0]);
+          return String(args[0]).split(fromStr).join(String(args[2]));
+        }
+        if (lower === 'lpad') {
+          if (args.length !== 3) throw new Error('LPAD() recibe exactamente 3 argumentos: LPAD(texto, longitud, relleno).');
+          if (args[0] === null || args[1] === null || args[2] === null) return null;
+          const str = String(args[0]);
+          const len = Number(args[1]);
+          const pad = String(args[2]) || ' ';
+          if (str.length >= len) return str.slice(0, len);
+          return str.padStart(len, pad);
         }
         if (lower === 'round') {
           if (args.length < 1 || args.length > 2) {
             throw new Error('ROUND() recibe 1 o 2 argumentos.');
           }
-          if (args[0] === null) return null;
+          if (args[0] === null || (args.length === 2 && args[1] === null)) return null;
           const num = Number(args[0]);
           const decimals = args.length === 2 ? Number(args[1]) : 0;
-          return Number.isNaN(num) ? null : Number(num.toFixed(decimals));
+          return Number.isNaN(num) || Number.isNaN(decimals) ? null : mysqlRoundNumber(num, decimals);
+        }
+        if (lower === 'truncate') {
+          if (args.length !== 2) {
+            throw new Error('TRUNCATE() recibe exactamente 2 argumentos: TRUNCATE(numero, decimales).');
+          }
+          if (args[0] === null || args[1] === null) return null;
+          const num = Number(args[0]);
+          const decimals = Number(args[1]);
+          return Number.isNaN(num) || Number.isNaN(decimals) ? null : mysqlTruncateNumber(num, decimals);
+        }
+        if (lower === 'ceil' || lower === 'ceiling') {
+          if (args.length !== 1) throw new Error(`${tok.value.toUpperCase()}() recibe exactamente 1 argumento.`);
+          if (args[0] === null) return null;
+          const num = Number(args[0]);
+          if (Number.isNaN(num)) return null;
+          const res = Math.ceil(num);
+          return Object.is(res, -0) ? 0 : res;
+        }
+        if (lower === 'floor') {
+          if (args.length !== 1) throw new Error('FLOOR() recibe exactamente 1 argumento.');
+          if (args[0] === null) return null;
+          const num = Number(args[0]);
+          if (Number.isNaN(num)) return null;
+          const res = Math.floor(num);
+          return Object.is(res, -0) ? 0 : res;
+        }
+        if (lower === 'mod') {
+          if (args.length !== 2) throw new Error('MOD() recibe exactamente 2 argumentos: MOD(dividendo, divisor).');
+          if (args[0] === null || args[1] === null) return null;
+          const a = Number(args[0]);
+          const b = Number(args[1]);
+          if (Number.isNaN(a) || Number.isNaN(b) || b === 0) return null;
+          return roundFloat(a % b);
+        }
+        if (lower === 'rand') {
+          if (args.length > 1) throw new Error('RAND() recibe 0 o 1 argumento (semilla).');
+          if (args.length === 1 && args[0] !== null) {
+            return Number(seededRandom(Number(args[0])).toFixed(10));
+          }
+          return Number(Math.random().toFixed(10));
+        }
+        if (lower === 'abs') {
+          if (args.length !== 1) throw new Error('ABS() recibe exactamente 1 argumento.');
+          if (args[0] === null) return null;
+          const num = Number(args[0]);
+          return Number.isNaN(num) ? null : Math.abs(num);
         }
         if (lower === 'coalesce') {
           if (args.length === 0) {
@@ -1483,6 +2027,76 @@ function evaluateWithTokens(
           }
           return args[0] !== null && args[0] !== undefined ? args[0] : args[1];
         }
+        if (lower === 'nullif') {
+          if (args.length !== 2) {
+            throw new Error('NULLIF() recibe exactamente 2 argumentos.');
+          }
+          return compareSqlValues(args[0], '=', args[1]) === true ? null : args[0];
+        }
+        if (lower === 'date') {
+          if (args.length !== 1) throw new Error('DATE() recibe exactamente 1 argumento.');
+          const parts = parseMysqlDateParts(args[0]);
+          if (!parts) return null;
+          return `${String(parts.year).padStart(4, '0')}-${String(parts.month).padStart(2, '0')}-${String(parts.day).padStart(2, '0')}`;
+        }
+        if (lower === 'datediff') {
+          if (args.length !== 2) throw new Error('DATEDIFF() recibe exactamente 2 argumentos: DATEDIFF(fecha1, fecha2).');
+          const p1 = parseMysqlDateParts(args[0]);
+          const p2 = parseMysqlDateParts(args[1]);
+          if (!p1 || !p2) return null;
+          const t1 = Date.UTC(p1.year, p1.month - 1, p1.day);
+          const t2 = Date.UTC(p2.year, p2.month - 1, p2.day);
+          return Math.round((t1 - t2) / 86400000);
+        }
+        if (lower === 'last_day') {
+          if (args.length !== 1) throw new Error('LAST_DAY() recibe exactamente 1 argumento.');
+          const parts = parseMysqlDateParts(args[0]);
+          if (!parts) return null;
+          const last = new Date(Date.UTC(parts.year, parts.month, 0));
+          return `${last.getUTCFullYear()}-${String(last.getUTCMonth() + 1).padStart(2, '0')}-${String(last.getUTCDate()).padStart(2, '0')}`;
+        }
+        if (lower === 'quarter') {
+          if (args.length !== 1) throw new Error('QUARTER() recibe exactamente 1 argumento.');
+          const parts = parseMysqlDateParts(args[0]);
+          return parts ? Math.ceil(parts.month / 3) : null;
+        }
+        if (lower === 'monthname') {
+          if (args.length !== 1) throw new Error('MONTHNAME() recibe exactamente 1 argumento.');
+          const parts = parseMysqlDateParts(args[0]);
+          if (!parts) return null;
+          const names = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+          return names[parts.month - 1] ?? null;
+        }
+        if (lower === 'dayname') {
+          if (args.length !== 1) throw new Error('DAYNAME() recibe exactamente 1 argumento.');
+          const parts = parseMysqlDateParts(args[0]);
+          if (!parts) return null;
+          const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+          const dt = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+          return names[dt.getUTCDay()] ?? null;
+        }
+        if (lower === 'date_format') {
+          if (args.length !== 2) throw new Error('DATE_FORMAT() recibe 2 argumentos: DATE_FORMAT(fecha, formato).');
+          if (args[0] === null || args[1] === null) return null;
+          const parts = parseMysqlDateParts(args[0]);
+          if (!parts) return null;
+          const timeMatch = String(args[0]).match(/(\d{2}):(\d{2}):(\d{2})/);
+          const hh = timeMatch ? timeMatch[1] : '00';
+          const mm = timeMatch ? timeMatch[2] : '00';
+          const ss = timeMatch ? timeMatch[3] : '00';
+          const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+          const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+          const dt = new Date(Date.UTC(parts.year, parts.month - 1, parts.day));
+          return String(args[1])
+            .replace(/%Y/g, String(parts.year).padStart(4, '0'))
+            .replace(/%m/g, String(parts.month).padStart(2, '0'))
+            .replace(/%d/g, String(parts.day).padStart(2, '0'))
+            .replace(/%H/g, hh)
+            .replace(/%i/g, mm)
+            .replace(/%s/g, ss)
+            .replace(/%M/g, monthNames[parts.month - 1] ?? '')
+            .replace(/%W/g, dayNames[dt.getUTCDay()] ?? '');
+        }
         if (lower === 'year') {
           if (args.length !== 1) throw new Error('YEAR() recibe exactamente 1 argumento.');
           const parts = parseMysqlDateParts(args[0]);
@@ -1493,16 +2107,69 @@ function evaluateWithTokens(
           const parts = parseMysqlDateParts(args[0]);
           return parts ? parts.month : null;
         }
-        if (lower === 'day') {
-          if (args.length !== 1) throw new Error('DAY() recibe exactamente 1 argumento.');
+        if (lower === 'day' || lower === 'dayofmonth') {
+          if (args.length !== 1) throw new Error(`${tok.value.toUpperCase()}() recibe exactamente 1 argumento.`);
           const parts = parseMysqlDateParts(args[0]);
           return parts ? parts.day : null;
+        }
+
+        if (lower === 'pi') {
+          return Math.PI;
+        }
+        if (lower === 'user' || lower === 'current_user') {
+          return 'root@localhost';
+        }
+        if (lower === 'md5') {
+          if (args.length !== 1) throw new Error('MD5() recibe exactamente 1 argumento.');
+          if (args[0] === null || args[0] === undefined) return null;
+          const str = String(args[0]);
+          let h = 2166136261;
+          for (let k = 0; k < str.length; k += 1) {
+            h ^= str.charCodeAt(k);
+            h = Math.imul(h, 16777619);
+          }
+          const part = (h >>> 0).toString(16).padStart(8, '0');
+          return (part + part.split('').reverse().join('') + part + part.slice(0, 8)).slice(0, 32);
+        }
+
+        // Stored user-defined function invocation
+        if (activeDmlSession && activeDmlSession.functions[lower]) {
+          const fnRes = evaluateStoredFunction(
+            lower,
+            args,
+            activeDmlSession,
+            {
+              executeSelect: (sql) => executeQueryCore(sql, null, true),
+              evaluateExpr: (e, r, t) => evaluateExpression(e, r, t),
+              evaluateWhere: (w, r, t) => evaluateWhereCondition(w, r, t, []),
+              compareOrderValues,
+              splitTopLevelCommas,
+              findTopLevelKeyword,
+              matchesSqlLike: (v, p) => matchesSqlLike(v, p),
+            },
+            (nestedStmt) =>
+              executeDmlStatement(nestedStmt, activeDmlSession!, {
+                executeSelect: (sql) => executeQueryCore(sql, null, true),
+                evaluateExpr: (e, r, t) => evaluateExpression(e, r, t),
+                evaluateWhere: (w, r, t) => evaluateWhereCondition(w, r, t, []),
+                compareOrderValues,
+                splitTopLevelCommas,
+                findTopLevelKeyword,
+                matchesSqlLike: (v, p) => matchesSqlLike(v, p),
+              })
+          );
+          if (fnRes.found) {
+            return fnRes.value;
+          }
         }
 
         throw new Error(
           `La función "${tok.value.toUpperCase()}()" no está disponible en este simulador.`
         );
       }
+
+      if (lower === 'current_date') return formatNowMysql().slice(0, 10);
+      if (lower === 'current_timestamp') return formatNowMysql();
 
       if (lower === 'null') return null;
       if (lower === 'true') return true;
@@ -1559,6 +2226,11 @@ function evaluateWithTokens(
         if (matchesGroupingMask(normalizeGroupExpr(tok.value), options.aggContext.groupingMask)) {
           return null;
         }
+      }
+
+      if (tok.value.startsWith('@')) {
+        const key = tok.value.slice(1).toLowerCase();
+        return activeDmlSession?.sessionVars[key] ?? null;
       }
 
       return resolveColumnValue(row, tok.value, tableName, null, options);
@@ -1690,7 +2362,19 @@ function getColumnDisplayName(expr: string, alias: string | null): string {
 }
 
 function findTableName(rawTable: string): string | null {
-  const clean = rawTable.trim().replace(/^[`'"]+|[`'"]+$/g, '').toLowerCase();
+  const clean = rawTable.trim().replace(/^[`'"]+|[`'"]+$/g, '').replace(/`/g, '').toLowerCase();
+  if (clean === 'information_schema.views') {
+    return 'information_schema.views';
+  }
+  if (clean === 'information_schema.routines') {
+    return 'information_schema.routines';
+  }
+  if (clean === 'information_schema.parameters') {
+    return 'information_schema.parameters';
+  }
+  if (clean === 'information_schema.triggers') {
+    return 'information_schema.triggers';
+  }
   const normalized = clean.startsWith('tienda_mysql.')
     ? clean.replace('tienda_mysql.', '')
     : clean;
@@ -1705,7 +2389,8 @@ function parseTableRef(rawRef: string): TableSourceRef | null {
   if (parts.length === 0) return null;
   const table = findTableName(parts[0]);
   if (!table) return null;
-  const alias = parts[1] ? parts[1].replace(/[`'"]/g, '') : table;
+  const defaultAlias = table.includes('.') ? table.slice(table.lastIndexOf('.') + 1) : table;
+  const alias = parts[1] ? parts[1].replace(/[`'"]/g, '') : defaultAlias;
   return { table, alias };
 }
 
@@ -1986,7 +2671,7 @@ export function executeSqlQuery(
       let lastResult: SqlExecutionResult | null = null;
       let lastInfoMessage: string | undefined;
       for (const stmt of stmts) {
-        const res = executeQueryCore(stmt, null);
+        const res = executeQueryCore(stmt, null, true);
         if (!res.ok) {
           return res;
         }
@@ -2015,9 +2700,10 @@ export function executeSqlQuery(
 
 function executeQueryCore(
   rawSql: string,
-  outerRow: SqlRow | null
+  outerRow: SqlRow | null,
+  alreadySplit = false
 ): SqlExecutionResult {
-  const cleaned = stripSqlComments(rawSql).trim();
+  const cleaned = alreadySplit ? rawSql.trim() : stripSqlComments(rawSql).trim();
   const executionMs = buildSimulatedTimeMs();
 
   if (!cleaned) {
@@ -2029,7 +2715,7 @@ function executeQueryCore(
     };
   }
 
-  const statements = splitStatements(cleaned);
+  const statements = alreadySplit ? [cleaned] : splitStatements(cleaned);
   if (statements.length === 0) {
     return {
       ok: false,
@@ -2353,7 +3039,7 @@ function executeQueryCore(
 
   // Friendly messages for write/DDL commands (read-only mode)
   const firstWord = statementToRun.split(/\s+/)[0]?.toLowerCase() ?? '';
-  if (['insert', 'update', 'delete', 'drop', 'alter', 'truncate', 'create', 'replace'].includes(firstWord)) {
+  if (['insert', 'update', 'delete', 'drop', 'alter', 'truncate', 'create', 'replace', 'rename', 'call'].includes(firstWord)) {
     return {
       ok: false,
       error: `Este simulador es solo de lectura y no ejecuta ${firstWord.toUpperCase()}.`,
@@ -2648,14 +3334,14 @@ function executeQueryCore(
     if (derivedHandled) {
       // sourceRows, sourceColumns, tableDisplayName already populated above
     } else if (hasJoin) {
-      type JoinKind = 'INNER' | 'LEFT' | 'RIGHT';
+      type JoinKind = 'INNER' | 'LEFT' | 'RIGHT' | 'CROSS';
       interface JoinStep {
         kind: JoinKind;
         rightRaw: string;
         onCondition: string;
       }
 
-      // Split afterFrom on each top-level JOIN modifier ([INNER | LEFT [OUTER] | RIGHT [OUTER]] JOIN)
+      // Split afterFrom on each top-level JOIN modifier ([INNER | LEFT [OUTER] | RIGHT [OUTER] | CROSS] JOIN)
       const findNextJoinHeader = (
         input: string,
         fromOffset: number
@@ -2665,13 +3351,14 @@ function executeQueryCore(
         if (relJoin === -1) return null;
         const absJoin = fromOffset + relJoin;
         const prefix = input.slice(fromOffset, absJoin);
-        const modMatch = prefix.match(/\b(left(?:\s+outer)?|right(?:\s+outer)?|inner)\s*$/i);
+        const modMatch = prefix.match(/\b(left(?:\s+outer)?|right(?:\s+outer)?|inner|cross)\s*$/i);
         let kind: JoinKind = 'INNER';
         let start = absJoin;
         if (modMatch && modMatch.index !== undefined) {
           const mod = modMatch[1].toLowerCase();
           if (mod.startsWith('left')) kind = 'LEFT';
           else if (mod.startsWith('right')) kind = 'RIGHT';
+          else if (mod.startsWith('cross')) kind = 'CROSS';
           else kind = 'INNER';
           start = fromOffset + modMatch.index;
         }
@@ -2706,7 +3393,7 @@ function executeQueryCore(
           ? afterFrom.slice(cursorHeader.afterJoin, nextHeader.start).trim()
           : afterFrom.slice(cursorHeader.afterJoin).trim();
         const onIdx = findTopLevelKeyword(segment, 'ON');
-        if (onIdx === -1) {
+        if (onIdx === -1 && cursorHeader.kind !== 'CROSS') {
           return {
             ok: false,
             error: 'Falta la condición ON en tu JOIN.',
@@ -2716,13 +3403,22 @@ function executeQueryCore(
         }
         steps.push({
           kind: cursorHeader.kind,
-          rightRaw: segment.slice(0, onIdx).trim(),
-          onCondition: segment.slice(onIdx + 2).trim(),
+          rightRaw: onIdx === -1 ? segment : segment.slice(0, onIdx).trim(),
+          onCondition: onIdx === -1 ? '1 = 1' : segment.slice(onIdx + 2).trim(),
         });
         cursorHeader = nextHeader;
       }
 
-      const baseRawRows = getTableRowsByName(baseRef.table);
+      const baseResolved = resolveTableOrViewRows(baseRef.table);
+      if (!baseResolved.ok) {
+        return {
+          ok: false,
+          error: baseResolved.error,
+          hint: baseResolved.hint,
+          executionMs,
+        };
+      }
+      const baseRawRows = baseResolved.rows;
       let accumulatedKeys: string[] =
         baseRawRows.length > 0
           ? Object.keys(baseRawRows[0]).map((k) => `${baseRef.alias}.${k}`)
@@ -2747,7 +3443,16 @@ function executeQueryCore(
               executionMs,
             };
           }
-          const rightRows = getTableRowsByName(rightRef.table);
+          const rightResolved = resolveTableOrViewRows(rightRef.table);
+          if (!rightResolved.ok) {
+            return {
+              ok: false,
+              error: rightResolved.error,
+              hint: rightResolved.hint,
+              executionMs,
+            };
+          }
+          const rightRows = rightResolved.rows;
           const rightKeys =
             rightRows.length > 0
               ? Object.keys(rightRows[0]).map((k) => `${rightRef.alias}.${k}`)
@@ -2832,7 +3537,16 @@ function executeQueryCore(
       let combinedRows: SqlRow[] = [{}];
       const accumulatedKeys: string[] = [];
       for (const ref of validRefs) {
-        const rawRows = getTableRowsByName(ref.table);
+        const resolved = resolveTableOrViewRows(ref.table);
+        if (!resolved.ok) {
+          return {
+            ok: false,
+            error: resolved.error,
+            hint: resolved.hint,
+            executionMs,
+          };
+        }
+        const rawRows = resolved.rows;
         if (rawRows.length > 0) {
           for (const key of Object.keys(rawRows[0])) {
             accumulatedKeys.push(`${ref.alias}.${key}`);
@@ -2865,7 +3579,16 @@ function executeQueryCore(
         };
       }
       tableDisplayName = tableRef.table;
-      const rawRows = getTableRowsByName(tableRef.table);
+      const resolved = resolveTableOrViewRows(tableRef.table);
+      if (!resolved.ok) {
+        return {
+          ok: false,
+          error: resolved.error,
+          hint: resolved.hint,
+          executionMs,
+        };
+      }
+      const rawRows = resolved.rows;
       // Prefix row keys with table alias (or table name) so qualified refs work and mixing real name with alias is caught
       sourceRows = rawRows.map((r) => {
         const prefixed: SqlRow = {};
@@ -3273,39 +3996,39 @@ function executeQueryCore(
           }
         }
 
-        pairedRows.sort((leftPair, rightPair) => {
-          for (const item of orderItems) {
-            let aVal: SqlPrimitive;
-            let bVal: SqlPrimitive;
-
+        // Precompute ORDER BY keys once per row (keeps ORDER BY RAND() deterministic & avoids repeated eval)
+        const decorated = pairedRows.map((pair, idx) => ({
+          pair,
+          idx,
+          keys: orderItems.map((item) => {
             if (/^\d+$/.test(item.expr)) {
               const colName = columns[Number(item.expr) - 1];
-              aVal = leftPair.projected[colName];
-              bVal = rightPair.projected[colName];
-            } else {
-              aVal = evaluateWithAliases(
-                item.expr,
-                leftPair.sourceRow,
-                leftPair.projected,
-                tableDisplayName!,
-                true,
-                leftPair.aggContext
-              );
-              bVal = evaluateWithAliases(
-                item.expr,
-                rightPair.sourceRow,
-                rightPair.projected,
-                tableDisplayName!,
-                true,
-                rightPair.aggContext
-              );
+              return pair.projected[colName];
             }
+            return evaluateWithAliases(
+              item.expr,
+              pair.sourceRow,
+              pair.projected,
+              tableDisplayName!,
+              true,
+              pair.aggContext
+            );
+          }),
+        }));
 
-            const cmp = compareOrderValues(aVal, bVal, item.direction);
+        decorated.sort((leftItem, rightItem) => {
+          for (let i = 0; i < orderItems.length; i += 1) {
+            const cmp = compareOrderValues(
+              leftItem.keys[i],
+              rightItem.keys[i],
+              orderItems[i].direction
+            );
             if (cmp !== 0) return cmp;
           }
-          return 0;
+          return leftItem.idx - rightItem.idx;
         });
+
+        pairedRows = decorated.map((d) => d.pair);
       }
 
       // Step 5 (MySQL processing order): apply LIMIT / OFFSET after ORDER BY

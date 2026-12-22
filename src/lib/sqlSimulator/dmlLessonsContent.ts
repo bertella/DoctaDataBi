@@ -822,6 +822,10 @@ export const DML_LESSONS: DmlLessonMeta[] = [
       ],
       storageKeyChallenges: 'doctadatabi_lesson_9_6_challenges',
       storageKeyCompleted: 'doctadatabi_lesson_9_6_completed',
+      nextLesson: {
+        label: 'Ir a Lección 10.1 · CREATE TABLE',
+        to: '/campus/leccion-10-1',
+      },
       sections: [
         {
           id: 'truncate-ejemplo',

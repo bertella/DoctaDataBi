@@ -51,6 +51,16 @@ import { GROUPING_LESSONS } from '../lib/sqlSimulator/groupingLessonsContent';
 import { JOINS_LESSONS } from '../lib/sqlSimulator/joinsLessonsContent';
 import { SUBQUERIES_LESSONS } from '../lib/sqlSimulator/subqueriesLessonsContent';
 import { DML_LESSONS } from '../lib/sqlSimulator/dmlLessonsContent';
+import { DDL_LESSONS } from '../lib/sqlSimulator/ddlLessonsContent';
+import {
+  FUNCTIONS_CATEGORIES,
+  FUNCTIONS_LESSONS,
+  type FunctionsCategoryKey,
+} from '../lib/sqlSimulator/functionsLessonsContent';
+import { VIEWS_LESSONS } from '../lib/sqlSimulator/viewsLessonsContent';
+import { PROCEDURES_LESSONS } from '../lib/sqlSimulator/proceduresLessonsContent';
+import { STORED_FUNCTIONS_LESSONS } from '../lib/sqlSimulator/storedFunctionsLessonsContent';
+import { TRIGGERS_LESSONS } from '../lib/sqlSimulator/triggersLessonsContent';
 
 const WORKBENCH_CANVA_EMBED_URL =
   'https://www.canva.com/design/DAHeLjMgiec/2QJGvzxiGWYCQYUunfu3YA/view?embed';
@@ -316,6 +326,15 @@ export function CampusPage() {
   const [joinsExpanded, setJoinsExpanded] = useState(false);
   const [subconsultasExpanded, setSubconsultasExpanded] = useState(false);
   const [dmlExpanded, setDmlExpanded] = useState(false);
+  const [ddlExpanded, setDdlExpanded] = useState(false);
+  const [functionsExpanded, setFunctionsExpanded] = useState(false);
+  const [vistasExpanded, setVistasExpanded] = useState(false);
+  const [proceduresExpanded, setProceduresExpanded] = useState(false);
+  const [storedFunctionsExpanded, setStoredFunctionsExpanded] = useState(false);
+  const [triggersExpanded, setTriggersExpanded] = useState(false);
+  const [expandedFunctionCategories, setExpandedFunctionCategories] = useState<
+    Set<FunctionsCategoryKey>
+  >(() => new Set(['agregacion', 'fecha', 'cadena', 'numericas']));
   const [activeSection, setActiveSection] = useState<CampusSection>('lesson');
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [certificateOpen, setCertificateOpen] = useState(false);
@@ -1234,6 +1253,651 @@ export function CampusPage() {
     );
   }
 
+  function renderDdlAccordion(nestedInModule = false) {
+    const panelId = nestedInModule
+      ? 'campus-ddl-module-panel'
+      : 'campus-ddl-panel';
+
+    return (
+      <div
+        className={
+          nestedInModule
+            ? 'border-t border-[#D9E2E8]'
+            : 'border-b border-[#E0DFDC]'
+        }
+      >
+        <button
+          type="button"
+          aria-expanded={ddlExpanded}
+          aria-controls={panelId}
+          onClick={() => setDdlExpanded((prev) => !prev)}
+          className={`flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
+            nestedInModule
+              ? 'bg-[#EEF5F7] hover:bg-[#E2EEF2]'
+              : 'bg-[#FAF9F7] hover:bg-[#F1EFEA]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-[#5E5E5E] transition-transform duration-200 ${
+                ddlExpanded ? 'rotate-180 text-[#00758F]' : ''
+              }`}
+            />
+            <span className="truncate text-sm font-bold tracking-tight text-[#111827]">
+              Definición de Tablas
+            </span>
+          </div>
+
+          <span className="shrink-0 text-xs text-[#5E5E5E] tabular-nums">
+            {DDL_LESSONS.length} lecciones
+          </span>
+        </button>
+
+        {ddlExpanded && (
+          <div
+            id={panelId}
+            className="divide-y divide-[#D9E2E8] border-t border-[#D9E2E8] bg-[#F2F7F9]"
+          >
+            {DDL_LESSONS.map((item) => (
+              <Link
+                key={item.path}
+                to={item.path}
+                onClick={() => setSidebarOpen(false)}
+                className={`flex w-full items-start gap-3.5 py-3 pr-5 text-left transition-colors hover:bg-[#E4F0F4] ${
+                  nestedInModule ? 'pl-8' : 'pl-5'
+                }`}
+              >
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#00758F] text-white">
+                  <Terminal className="h-3.5 w-3.5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold leading-snug text-[#111827]">
+                    {item.title}
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#4B5563]">
+                    {item.subtitle}
+                  </p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function toggleFunctionCategory(key: FunctionsCategoryKey) {
+    setExpandedFunctionCategories((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }
+
+  function renderProceduresAccordion(nestedInModule = false) {
+    const panelId = nestedInModule
+      ? 'campus-procedures-module-panel'
+      : 'campus-procedures-panel';
+
+    return (
+      <div
+        className={
+          nestedInModule
+            ? 'border-t border-[#D9E2E8]'
+            : 'border-b border-[#E0DFDC]'
+        }
+      >
+        <button
+          type="button"
+          aria-expanded={proceduresExpanded}
+          aria-controls={panelId}
+          onClick={() => setProceduresExpanded((prev) => !prev)}
+          className={`flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
+            nestedInModule
+              ? 'bg-[#EEF5F7] hover:bg-[#E2EEF2]'
+              : 'bg-[#FAF9F7] hover:bg-[#F1EFEA]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-[#5E5E5E] transition-transform duration-200 ${
+                proceduresExpanded ? 'rotate-180 text-[#00758F]' : ''
+              }`}
+            />
+            <span className="truncate text-sm font-bold tracking-tight text-[#111827]">
+              Procedimientos Almacenados
+            </span>
+          </div>
+
+          <span className="shrink-0 text-xs text-[#5E5E5E] tabular-nums">
+            {PROCEDURES_LESSONS.length} lecciones
+          </span>
+        </button>
+
+        {proceduresExpanded && (
+          <div
+            id={panelId}
+            className="divide-y divide-[#D9E2E8] border-t border-[#D9E2E8] bg-[#F2F7F9]"
+          >
+            <div
+              className={`bg-[#EAF4F7] py-3 pr-5 text-xs leading-relaxed text-[#334155] ${
+                nestedInModule ? 'pl-8' : 'pl-6'
+              }`}
+            >
+              <p className="font-semibold text-[#0F4C5C]">Antes de practicar</p>
+              <p className="mt-1">
+                Un procedimiento almacenado es una{' '}
+                <span className="font-semibold">receta SQL</span> guardada en
+                MySQL: acepta parámetros, variables, IF, CASE y WHILE, y se
+                ejecuta con una sola llamada <span className="font-mono">CALL</span>.
+              </p>
+            </div>
+            {PROCEDURES_LESSONS.map((item) => {
+              const isIntro = item.key === 'intro';
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  onClick={() => setSidebarOpen(false)}
+                  className={`flex w-full items-start gap-3.5 py-3 pr-5 text-left transition-colors ${
+                    isIntro
+                      ? 'bg-[#EAF4F7] hover:bg-[#DCECEF]'
+                      : 'hover:bg-[#E4F0F4]'
+                  } ${nestedInModule ? 'pl-8' : 'pl-6'}`}
+                >
+                  <span
+                    className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-white ${
+                      isIntro ? 'bg-[#0F4C5C]' : 'bg-[#00758F]'
+                    }`}
+                  >
+                    {isIntro ? (
+                      <BookOpen className="h-3.5 w-3.5" />
+                    ) : (
+                      <Terminal className="h-3.5 w-3.5" />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold leading-snug text-[#111827]">
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#4B5563]">
+                      {item.subtitle}
+                    </p>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function renderStoredFunctionsAccordion(nestedInModule = false) {
+    const panelId = nestedInModule
+      ? 'campus-stored-functions-module-panel'
+      : 'campus-stored-functions-panel';
+
+    return (
+      <div
+        className={
+          nestedInModule
+            ? 'border-t border-[#D9E2E8]'
+            : 'border-b border-[#E0DFDC]'
+        }
+      >
+        <button
+          type="button"
+          aria-expanded={storedFunctionsExpanded}
+          aria-controls={panelId}
+          onClick={() => setStoredFunctionsExpanded((prev) => !prev)}
+          className={`flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
+            nestedInModule
+              ? 'bg-[#EEF5F7] hover:bg-[#E2EEF2]'
+              : 'bg-[#FAF9F7] hover:bg-[#F1EFEA]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-[#5E5E5E] transition-transform duration-200 ${
+                storedFunctionsExpanded ? 'rotate-180 text-[#00758F]' : ''
+              }`}
+            />
+            <span className="truncate text-sm font-bold tracking-tight text-[#111827]">
+              Funciones Almacenadas
+            </span>
+          </div>
+
+          <span className="shrink-0 text-xs text-[#5E5E5E] tabular-nums">
+            {STORED_FUNCTIONS_LESSONS.length} lecciones
+          </span>
+        </button>
+
+        {storedFunctionsExpanded && (
+          <div
+            id={panelId}
+            className="divide-y divide-[#D9E2E8] border-t border-[#D9E2E8] bg-[#F2F7F9]"
+          >
+            <div
+              className={`bg-[#EAF4F7] py-3 pr-5 text-xs leading-relaxed text-[#334155] ${
+                nestedInModule ? 'pl-8' : 'pl-6'
+              }`}
+            >
+              <p className="font-semibold text-[#0F4C5C]">Antes de practicar</p>
+              <p className="mt-1">
+                A diferencia de los procedimientos, una{' '}
+                <span className="font-semibold">función almacenada</span>{' '}
+                siempre devuelve un único valor y podés usarla dentro de{' '}
+                <span className="font-mono">SELECT</span>,{' '}
+                <span className="font-mono">WHERE</span> y{' '}
+                <span className="font-mono">ORDER BY</span>.
+              </p>
+            </div>
+            {STORED_FUNCTIONS_LESSONS.map((item) => {
+              const isIntro = item.key === 'intro';
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  onClick={() => setSidebarOpen(false)}
+                  className={`flex w-full items-start gap-3.5 py-3 pr-5 text-left transition-colors ${
+                    isIntro
+                      ? 'bg-[#EAF4F7] hover:bg-[#DCECEF]'
+                      : 'hover:bg-[#E4F0F4]'
+                  } ${nestedInModule ? 'pl-8' : 'pl-6'}`}
+                >
+                  <span
+                    className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-white ${
+                      isIntro ? 'bg-[#0F4C5C]' : 'bg-[#00758F]'
+                    }`}
+                  >
+                    {isIntro ? (
+                      <BookOpen className="h-3.5 w-3.5" />
+                    ) : (
+                      <Terminal className="h-3.5 w-3.5" />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold leading-snug text-[#111827]">
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#4B5563]">
+                      {item.subtitle}
+                    </p>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function renderTriggersAccordion(nestedInModule = false) {
+    const panelId = nestedInModule
+      ? 'campus-triggers-module-panel'
+      : 'campus-triggers-panel';
+
+    return (
+      <div
+        className={
+          nestedInModule
+            ? 'border-t border-[#D9E2E8]'
+            : 'border-b border-[#E0DFDC]'
+        }
+      >
+        <button
+          type="button"
+          aria-expanded={triggersExpanded}
+          aria-controls={panelId}
+          onClick={() => setTriggersExpanded((prev) => !prev)}
+          className={`flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
+            nestedInModule
+              ? 'bg-[#EEF5F7] hover:bg-[#E2EEF2]'
+              : 'bg-[#FAF9F7] hover:bg-[#F1EFEA]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-[#5E5E5E] transition-transform duration-200 ${
+                triggersExpanded ? 'rotate-180 text-[#00758F]' : ''
+              }`}
+            />
+            <span className="truncate text-sm font-bold tracking-tight text-[#111827]">
+              Triggers
+            </span>
+          </div>
+
+          <span className="shrink-0 text-xs text-[#5E5E5E] tabular-nums">
+            {TRIGGERS_LESSONS.length} lecciones
+          </span>
+        </button>
+
+        {triggersExpanded && (
+          <div
+            id={panelId}
+            className="divide-y divide-[#D9E2E8] border-t border-[#D9E2E8] bg-[#F2F7F9]"
+          >
+            <div
+              className={`bg-[#EAF4F7] py-3 pr-5 text-xs leading-relaxed text-[#334155] ${
+                nestedInModule ? 'pl-8' : 'pl-6'
+              }`}
+            >
+              <p className="font-semibold text-[#0F4C5C]">Antes de practicar</p>
+              <p className="mt-1">
+                Un <span className="font-semibold">trigger</span> reacciona
+                automáticamente ante{' '}
+                <span className="font-mono">INSERT</span>,{' '}
+                <span className="font-mono">UPDATE</span> o{' '}
+                <span className="font-mono">DELETE</span> en una tabla: usá{' '}
+                <span className="font-mono">BEFORE</span> para validar o ajustar
+                y <span className="font-mono">AFTER</span> para auditar.
+              </p>
+            </div>
+            {TRIGGERS_LESSONS.map((item) => {
+              const isIntro = item.key === 'intro';
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  onClick={() => setSidebarOpen(false)}
+                  className={`flex w-full items-start gap-3.5 py-3 pr-5 text-left transition-colors ${
+                    isIntro
+                      ? 'bg-[#EAF4F7] hover:bg-[#DCECEF]'
+                      : 'hover:bg-[#E4F0F4]'
+                  } ${nestedInModule ? 'pl-8' : 'pl-6'}`}
+                >
+                  <span
+                    className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-white ${
+                      isIntro ? 'bg-[#0F4C5C]' : 'bg-[#00758F]'
+                    }`}
+                  >
+                    {isIntro ? (
+                      <BookOpen className="h-3.5 w-3.5" />
+                    ) : (
+                      <Terminal className="h-3.5 w-3.5" />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold leading-snug text-[#111827]">
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#4B5563]">
+                      {item.subtitle}
+                    </p>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function renderViewsAccordion(nestedInModule = false) {
+    const panelId = nestedInModule
+      ? 'campus-views-module-panel'
+      : 'campus-views-panel';
+
+    return (
+      <div
+        className={
+          nestedInModule
+            ? 'border-t border-[#D9E2E8]'
+            : 'border-b border-[#E0DFDC]'
+        }
+      >
+        <button
+          type="button"
+          aria-expanded={vistasExpanded}
+          aria-controls={panelId}
+          onClick={() => setVistasExpanded((prev) => !prev)}
+          className={`flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
+            nestedInModule
+              ? 'bg-[#EEF5F7] hover:bg-[#E2EEF2]'
+              : 'bg-[#FAF9F7] hover:bg-[#F1EFEA]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-[#5E5E5E] transition-transform duration-200 ${
+                vistasExpanded ? 'rotate-180 text-[#00758F]' : ''
+              }`}
+            />
+            <span className="truncate text-sm font-bold tracking-tight text-[#111827]">
+              Vistas
+            </span>
+          </div>
+
+          <span className="shrink-0 text-xs text-[#5E5E5E] tabular-nums">
+            {VIEWS_LESSONS.length} lecciones
+          </span>
+        </button>
+
+        {vistasExpanded && (
+          <div
+            id={panelId}
+            className="divide-y divide-[#D9E2E8] border-t border-[#D9E2E8] bg-[#F2F7F9]"
+          >
+            <div
+              className={`bg-[#EAF4F7] py-3 pr-5 text-xs leading-relaxed text-[#334155] ${
+                nestedInModule ? 'pl-8' : 'pl-6'
+              }`}
+            >
+              <p className="font-semibold text-[#0F4C5C]">Antes de practicar</p>
+              <p className="mt-1">
+                Una vista es una{' '}
+                <span className="font-semibold">tabla virtual</span> basada en
+                una consulta SELECT: no guarda datos propios, simplifica
+                reportes y protege columnas sensibles.
+              </p>
+            </div>
+            {VIEWS_LESSONS.map((item) => {
+              const isIntro = item.key === 'intro';
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  onClick={() => setSidebarOpen(false)}
+                  className={`flex w-full items-start gap-3.5 py-3 pr-5 text-left transition-colors ${
+                    isIntro
+                      ? 'bg-[#EAF4F7] hover:bg-[#DCECEF]'
+                      : 'hover:bg-[#E4F0F4]'
+                  } ${nestedInModule ? 'pl-8' : 'pl-6'}`}
+                >
+                  <span
+                    className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-white ${
+                      isIntro ? 'bg-[#0F4C5C]' : 'bg-[#00758F]'
+                    }`}
+                  >
+                    {isIntro ? (
+                      <BookOpen className="h-3.5 w-3.5" />
+                    ) : (
+                      <Terminal className="h-3.5 w-3.5" />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold leading-snug text-[#111827]">
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 text-xs text-[#4B5563]">
+                      {item.subtitle}
+                    </p>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function renderFunctionsAccordion(nestedInModule = false) {
+    const panelId = nestedInModule
+      ? 'campus-functions-module-panel'
+      : 'campus-functions-panel';
+
+    return (
+      <div
+        className={
+          nestedInModule
+            ? 'border-t border-[#D9E2E8]'
+            : 'border-b border-[#E0DFDC]'
+        }
+      >
+        <button
+          type="button"
+          aria-expanded={functionsExpanded}
+          aria-controls={panelId}
+          onClick={() => setFunctionsExpanded((prev) => !prev)}
+          className={`flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
+            nestedInModule
+              ? 'bg-[#EEF5F7] hover:bg-[#E2EEF2]'
+              : 'bg-[#FAF9F7] hover:bg-[#F1EFEA]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <ChevronDown
+              className={`h-4 w-4 shrink-0 text-[#5E5E5E] transition-transform duration-200 ${
+                functionsExpanded ? 'rotate-180 text-[#00758F]' : ''
+              }`}
+            />
+            <span className="truncate text-sm font-bold tracking-tight text-[#111827]">
+              Funciones
+            </span>
+          </div>
+
+          <span className="shrink-0 text-xs text-[#5E5E5E] tabular-nums">
+            {FUNCTIONS_LESSONS.length} lecciones
+          </span>
+        </button>
+
+        {functionsExpanded && (
+          <div
+            id={panelId}
+            className="divide-y divide-[#D9E2E8] border-t border-[#D9E2E8] bg-[#F2F7F9]"
+          >
+            {(() => {
+              const introLesson = FUNCTIONS_LESSONS.find((l) => l.key === 'intro');
+              if (!introLesson) return null;
+              return (
+                <div className="bg-[#EAF4F7]">
+                  <div
+                    className={`border-b border-[#D9E2E8] py-3 pr-5 text-xs leading-relaxed text-[#334155] ${
+                      nestedInModule ? 'pl-8' : 'pl-6'
+                    }`}
+                  >
+                    <p className="font-semibold text-[#0F4C5C]">
+                      Antes de practicar
+                    </p>
+                    <p className="mt-1">
+                      Las funciones transforman, calculan o resumen datos. Primero
+                      vemos las <span className="font-semibold">del sistema</span>{' '}
+                      (incorporadas en MySQL) y más adelante las{' '}
+                      <span className="font-semibold">definidas por el usuario</span>.
+                    </p>
+                  </div>
+                  <Link
+                    key={introLesson.path}
+                    to={introLesson.path}
+                    onClick={() => setSidebarOpen(false)}
+                    className={`flex w-full items-start gap-3.5 py-3 pr-5 text-left transition-colors hover:bg-[#DCECEF] ${
+                      nestedInModule ? 'pl-8' : 'pl-6'
+                    }`}
+                  >
+                    <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#0F4C5C] text-white">
+                      <BookOpen className="h-3.5 w-3.5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold leading-snug text-[#111827]">
+                        {introLesson.title}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[#4B5563]">
+                        {introLesson.subtitle}
+                      </p>
+                    </div>
+                  </Link>
+                </div>
+              );
+            })()}
+            {FUNCTIONS_CATEGORIES.map((category) => {
+              const catLessons = category.lessonKeys
+                .map((key) => FUNCTIONS_LESSONS.find((l) => l.key === key))
+                .filter((l): l is (typeof FUNCTIONS_LESSONS)[number] => Boolean(l));
+              const isCatExpanded = expandedFunctionCategories.has(category.key);
+              const catPanelId = `${panelId}-${category.key}`;
+
+              return (
+                <div key={category.key}>
+                  <button
+                    type="button"
+                    aria-expanded={isCatExpanded}
+                    aria-controls={catPanelId}
+                    onClick={() => toggleFunctionCategory(category.key)}
+                    className={`flex w-full items-center justify-between gap-2 bg-[#E8F1F4] py-2.5 pr-5 text-left transition-colors hover:bg-[#DCE9EE] ${
+                      nestedInModule ? 'pl-8' : 'pl-6'
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-2">
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 shrink-0 text-[#4B5563] transition-transform duration-200 ${
+                          isCatExpanded ? 'rotate-180 text-[#00758F]' : ''
+                        }`}
+                      />
+                      <span className="truncate text-xs font-bold uppercase tracking-wide text-[#0F4C5C]">
+                        {category.title}
+                      </span>
+                    </div>
+                    <span className="shrink-0 text-[11px] font-medium text-[#4B5563] tabular-nums">
+                      {catLessons.length}
+                    </span>
+                  </button>
+
+                  {isCatExpanded && (
+                    <div
+                      id={catPanelId}
+                      className="divide-y divide-[#D9E2E8] border-t border-[#D9E2E8]"
+                    >
+                      {catLessons.map((item) => (
+                        <Link
+                          key={item.path}
+                          to={item.path}
+                          onClick={() => setSidebarOpen(false)}
+                          className={`flex w-full items-start gap-3.5 py-3 pr-5 text-left transition-colors hover:bg-[#E4F0F4] ${
+                            nestedInModule ? 'pl-10' : 'pl-8'
+                          }`}
+                        >
+                          <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#00758F] text-white">
+                            <Terminal className="h-3.5 w-3.5" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-semibold leading-snug text-[#111827]">
+                              {item.title}
+                            </p>
+                            <p className="mt-0.5 text-xs text-[#4B5563]">
+                              {item.subtitle}
+                            </p>
+                          </div>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (checkingAccess) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#F4F2EE] text-[#5E5E5E]">
@@ -1548,6 +2212,12 @@ export function CampusPage() {
                               {renderJoinsAccordion(true)}
                               {renderSubconsultasAccordion(true)}
                               {renderDmlAccordion(true)}
+                              {renderDdlAccordion(true)}
+                              {renderFunctionsAccordion(true)}
+                              {renderViewsAccordion(true)}
+                              {renderProceduresAccordion(true)}
+                              {renderStoredFunctionsAccordion(true)}
+                              {renderTriggersAccordion(true)}
                             </>
                           )}
                         </div>
@@ -1569,6 +2239,12 @@ export function CampusPage() {
                   {renderJoinsAccordion(false)}
                   {renderSubconsultasAccordion(false)}
                   {renderDmlAccordion(false)}
+                  {renderDdlAccordion(false)}
+                  {renderFunctionsAccordion(false)}
+                  {renderViewsAccordion(false)}
+                  {renderProceduresAccordion(false)}
+                  {renderStoredFunctionsAccordion(false)}
+                  {renderTriggersAccordion(false)}
                 </>
               )}
             </nav>

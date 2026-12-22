@@ -19,6 +19,18 @@ import { SubqueriesLessonPage } from './pages/SubqueriesLessonPage';
 import { SUBQUERIES_LESSONS } from './lib/sqlSimulator/subqueriesLessonsContent';
 import { DmlLessonPage } from './pages/DmlLessonPage';
 import { DML_LESSONS } from './lib/sqlSimulator/dmlLessonsContent';
+import { DdlLessonPage } from './pages/DdlLessonPage';
+import { DDL_LESSONS } from './lib/sqlSimulator/ddlLessonsContent';
+import { FunctionsLessonPage } from './pages/FunctionsLessonPage';
+import { FUNCTIONS_LESSONS } from './lib/sqlSimulator/functionsLessonsContent';
+import { ViewsLessonPage } from './pages/ViewsLessonPage';
+import { VIEWS_LESSONS } from './lib/sqlSimulator/viewsLessonsContent';
+import { ProceduresLessonPage } from './pages/ProceduresLessonPage';
+import { PROCEDURES_LESSONS } from './lib/sqlSimulator/proceduresLessonsContent';
+import { StoredFunctionsLessonPage } from './pages/StoredFunctionsLessonPage';
+import { STORED_FUNCTIONS_LESSONS } from './lib/sqlSimulator/storedFunctionsLessonsContent';
+import { TriggersLessonPage } from './pages/TriggersLessonPage';
+import { TRIGGERS_LESSONS } from './lib/sqlSimulator/triggersLessonsContent';
 
 export default function App() {
   return (
@@ -126,6 +138,90 @@ export default function App() {
           />
         ))}
         {DML_LESSONS.map((lesson) => (
+          <Route
+            key={lesson.aliasPath}
+            path={lesson.aliasPath}
+            element={<Navigate to={lesson.path} replace />}
+          />
+        ))}
+        {DDL_LESSONS.map((lesson) => (
+          <Route
+            key={lesson.path}
+            path={lesson.path}
+            element={<DdlLessonPage lessonKey={lesson.key} />}
+          />
+        ))}
+        {DDL_LESSONS.map((lesson) => (
+          <Route
+            key={lesson.aliasPath}
+            path={lesson.aliasPath}
+            element={<Navigate to={lesson.path} replace />}
+          />
+        ))}
+        {FUNCTIONS_LESSONS.map((lesson) => (
+          <Route
+            key={lesson.path}
+            path={lesson.path}
+            element={<FunctionsLessonPage lessonKey={lesson.key} />}
+          />
+        ))}
+        {FUNCTIONS_LESSONS.map((lesson) => (
+          <Route
+            key={lesson.aliasPath}
+            path={lesson.aliasPath}
+            element={<Navigate to={lesson.path} replace />}
+          />
+        ))}
+        {VIEWS_LESSONS.map((lesson) => (
+          <Route
+            key={lesson.path}
+            path={lesson.path}
+            element={<ViewsLessonPage lessonKey={lesson.key} />}
+          />
+        ))}
+        {VIEWS_LESSONS.map((lesson) => (
+          <Route
+            key={lesson.aliasPath}
+            path={lesson.aliasPath}
+            element={<Navigate to={lesson.path} replace />}
+          />
+        ))}
+        {PROCEDURES_LESSONS.map((lesson) => (
+          <Route
+            key={lesson.path}
+            path={lesson.path}
+            element={<ProceduresLessonPage lessonKey={lesson.key} />}
+          />
+        ))}
+        {PROCEDURES_LESSONS.map((lesson) => (
+          <Route
+            key={lesson.aliasPath}
+            path={lesson.aliasPath}
+            element={<Navigate to={lesson.path} replace />}
+          />
+        ))}
+        {STORED_FUNCTIONS_LESSONS.map((lesson) => (
+          <Route
+            key={lesson.path}
+            path={lesson.path}
+            element={<StoredFunctionsLessonPage lessonKey={lesson.key} />}
+          />
+        ))}
+        {STORED_FUNCTIONS_LESSONS.map((lesson) => (
+          <Route
+            key={lesson.aliasPath}
+            path={lesson.aliasPath}
+            element={<Navigate to={lesson.path} replace />}
+          />
+        ))}
+        {TRIGGERS_LESSONS.map((lesson) => (
+          <Route
+            key={lesson.path}
+            path={lesson.path}
+            element={<TriggersLessonPage lessonKey={lesson.key} />}
+          />
+        ))}
+        {TRIGGERS_LESSONS.map((lesson) => (
           <Route
             key={lesson.aliasPath}
             path={lesson.aliasPath}
