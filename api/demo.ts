@@ -152,10 +152,22 @@ export default async function handler(
     getEnv('RESEND_FROM_EMAIL') || 'DoctaDataBI <onboarding@resend.dev>';
 
   if (!supabaseUrl || !serviceRoleKey || !resendApiKey) {
-    console.error('[api/demo] Missing required server environment variables.');
+    console.error('[api/demo] Missing required server environment variables.', {
+      hasSupabaseUrl: Boolean(supabaseUrl),
+      hasServiceRoleKey: Boolean(serviceRoleKey),
+      hasResendApiKey: Boolean(resendApiKey),
+    });
     return res.status(500).json({
       error:
         'El servicio de alta demo no está configurado correctamente en el servidor.',
+    });
+  }
+
+  if (!isSafeHttpUrl(supabaseUrl)) {
+    console.error('[api/demo] Invalid SUPABASE_URL format.');
+    return res.status(500).json({
+      error:
+        'La URL de Supabase configurada en el servidor no es válida.',
     });
   }
 
@@ -187,6 +199,7 @@ export default async function handler(
   });
 
   // 1) Reject emails that already have or had access to this course/demo.
+  // Columns verified against public.enrollments: id, user_id, email, phone, course_slug, status, expires_at.
   const { data: existingRows, error: lookupError } = await supabaseAdmin
     .from('enrollments')
     .select('id')
@@ -195,7 +208,12 @@ export default async function handler(
     .limit(1);
 
   if (lookupError) {
-    console.error('[api/demo] Enrollment lookup failed:', lookupError.code);
+    console.error('[api/demo] Enrollment lookup failed:', {
+      code: lookupError.code || null,
+      message: lookupError.message || null,
+      details: lookupError.details || null,
+      hint: lookupError.hint || null,
+    });
     return res.status(500).json({
       error: 'No pudimos verificar tu solicitud. Intentá nuevamente en unos minutos.',
     });
@@ -223,7 +241,11 @@ export default async function handler(
         error: 'Este correo ya tiene o tuvo acceso al curso/demo',
       });
     }
-    console.error('[api/demo] Auth user creation failed.');
+    console.error('[api/demo] Auth user creation failed:', {
+      status: createUserError?.status ?? null,
+      code: createUserError?.code ?? null,
+      message: createUserError?.message ?? null,
+    });
     return res.status(500).json({
       error: 'No pudimos crear tu usuario de acceso demo. Intentá nuevamente.',
     });
@@ -247,7 +269,12 @@ export default async function handler(
     .single();
 
   if (insertError) {
-    console.error('[api/demo] Enrollment insert failed:', insertError.code);
+    console.error('[api/demo] Enrollment insert failed:', {
+      code: insertError.code || null,
+      message: insertError.message || null,
+      details: insertError.details || null,
+      hint: insertError.hint || null,
+    });
     await supabaseAdmin.auth.admin.deleteUser(userId);
     if (insertError.code === '23505') {
       return res.status(409).json({
