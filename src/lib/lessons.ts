@@ -129,20 +129,11 @@ export async function fetchLessons(): Promise<{
   lessons: LessonItem[];
   error: string | null;
 }> {
-  const { data, error, count, status, statusText } = await supabase
+  const { data, error } = await supabase
     .from('lessons')
-    .select('*', { count: 'exact' })
+    .select('*')
     .order('module_number', { ascending: true })
     .order('lesson_order', { ascending: true });
-
-  console.log('[campus-debug] public.lessons RAW response:', {
-    status,
-    statusText,
-    count,
-    rowsLength: Array.isArray(data) ? data.length : null,
-    error,
-    data,
-  });
 
   if (error) {
     return {
@@ -165,20 +156,7 @@ export async function fetchLessons(): Promise<{
       return a.id.localeCompare(b.id, undefined, { numeric: true });
     });
 
-  const deduplicated = deduplicateLessons(normalized);
-  const perModule = deduplicated.reduce<Record<number, number>>((acc, lesson) => {
-    acc[lesson.moduleNumber] = (acc[lesson.moduleNumber] ?? 0) + 1;
-    return acc;
-  }, {});
-  console.log('[campus-debug] public.lessons NORMALIZED:', {
-    supabaseCount: count,
-    rawRowsLength: rows.length,
-    normalizedLength: normalized.length,
-    deduplicatedLength: deduplicated.length,
-    perModule,
-  });
-
-  return { lessons: deduplicated, error: null };
+  return { lessons: deduplicateLessons(normalized), error: null };
 }
 
 export const COURSE_SLUG = 'sql-desde-cero';
@@ -257,14 +235,6 @@ export async function checkActiveEnrollment(
       .eq('user_id', cleanUserId)
       .eq('status', 'active');
 
-    console.log('[campus-debug] public.enrollments by user_id RAW:', {
-      cleanUserId,
-      status: byUser.status,
-      statusText: byUser.statusText,
-      data: byUser.data,
-      error: byUser.error,
-    });
-
     if (byUser.error) {
       lastError = byUser.error;
     } else if (Array.isArray(byUser.data)) {
@@ -279,14 +249,6 @@ export async function checkActiveEnrollment(
       .ilike('email', cleanEmail)
       .eq('status', 'active');
 
-    console.log('[campus-debug] public.enrollments by email RAW:', {
-      cleanEmail,
-      status: byEmail.status,
-      statusText: byEmail.statusText,
-      data: byEmail.data,
-      error: byEmail.error,
-    });
-
     if (byEmail.error) {
       lastError = byEmail.error;
     } else if (Array.isArray(byEmail.data)) {
@@ -294,21 +256,7 @@ export async function checkActiveEnrollment(
     }
   }
 
-  if (collectedRows.length === 0) {
-    const unfiltered = await supabase
-      .from('enrollments')
-      .select('*', { count: 'exact' });
-    console.log('[campus-debug] public.enrollments UNFILTERED diagnostic RAW:', {
-      status: unfiltered.status,
-      statusText: unfiltered.statusText,
-      count: unfiltered.count,
-      data: unfiltered.data,
-      error: unfiltered.error,
-    });
-  }
-
   if (collectedRows.length === 0 && lastError) {
-    console.log('[campus-debug] checkActiveEnrollment error:', lastError);
     return {
       active: false,
       expired: false,
@@ -330,17 +278,7 @@ export async function checkActiveEnrollment(
   const candidateRows =
     matchingCourseRows.length > 0 ? matchingCourseRows : collectedRows;
 
-  console.log('[campus-debug] public.enrollments collected/candidate:', {
-    collectedRows,
-    matchingCourseRows,
-    candidateRows,
-  });
-
   if (candidateRows.length === 0) {
-    console.log('[campus-debug] checkActiveEnrollment: no active rows found', {
-      cleanEmail,
-      cleanUserId,
-    });
     return {
       active: false,
       expired: false,
@@ -362,7 +300,7 @@ export async function checkActiveEnrollment(
   );
 
   if (lifetimeRow) {
-    const result: EnrollmentStatus = {
+    return {
       active: true,
       expired: false,
       isDemo: false,
@@ -371,12 +309,6 @@ export async function checkActiveEnrollment(
       courseSlug: toStringValue(lifetimeRow.course_slug),
       error: null,
     };
-    console.log('[campus-debug] checkActiveEnrollment lifetime:', {
-      matchedRows: collectedRows.length,
-      candidateRows: candidateRows.length,
-      result,
-    });
-    return result;
   }
 
   // Otherwise choose the active demo enrollment with the latest expires_at timestamp.
@@ -396,9 +328,6 @@ export async function checkActiveEnrollment(
   }
 
   if (!latestExpiresAt || !latestRow) {
-    console.log('[campus-debug] checkActiveEnrollment: invalid expires_at rows', {
-      candidateRows,
-    });
     return {
       active: false,
       expired: false,
@@ -411,7 +340,7 @@ export async function checkActiveEnrollment(
   }
 
   const isExpired = latestMs <= Date.now();
-  const result: EnrollmentStatus = {
+  return {
     active: !isExpired,
     expired: isExpired,
     isDemo: true,
@@ -420,12 +349,6 @@ export async function checkActiveEnrollment(
     courseSlug: toStringValue(latestRow.course_slug),
     error: null,
   };
-  console.log('[campus-debug] checkActiveEnrollment demo:', {
-    matchedRows: collectedRows.length,
-    candidateRows: candidateRows.length,
-    result,
-  });
-  return result;
 }
 
 function getProgressStorageKey(identifier: string): string {

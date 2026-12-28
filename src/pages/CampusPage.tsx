@@ -450,13 +450,7 @@ export function CampusPage() {
     setLessonsError(null);
 
     const enrollmentResult = await checkActiveEnrollment(email, uid);
-    console.log('[campus-debug] loadCampusData enrollmentResult:', {
-      uid,
-      email,
-      enrollmentResult,
-    });
     if (enrollmentResult.error) {
-      console.log('[campus-debug] branch: error');
       setAccessError(enrollmentResult.error);
       setIsEnrolled(false);
       setIsDemoEnrollment(false);
@@ -474,10 +468,6 @@ export function CampusPage() {
     setNowMs(Date.now());
 
     if (enrollmentResult.active) {
-      console.log('[campus-debug] branch: active-enrollment', {
-        isDemo: enrollmentResult.isDemo,
-        expiresAt: enrollmentResult.expiresAt,
-      });
       setIsFreeOnlyMode(false);
       const [lessonsResult, progressResult] = await Promise.all([
         fetchLessons(),
@@ -543,7 +533,6 @@ export function CampusPage() {
         }
       }
     } else if (!enrollmentResult.expired) {
-      console.log('[campus-debug] branch: free-only-fallback (enrollmentResult.active === false && !expired)');
       // RLS may still return public/free lessons (is_free = true) even without an active enrollment.
       const lessonsResult = await fetchLessons();
       const hasFreeLessons = lessonsResult.lessons.some((l) => l.isFree);
@@ -567,7 +556,6 @@ export function CampusPage() {
         setLessons([]);
       }
     } else {
-      console.log('[campus-debug] branch: demo-expired');
       setIsFreeOnlyMode(false);
       setLessons([]);
     }
@@ -702,35 +690,6 @@ export function CampusPage() {
     (isDemoEnrollment && !Number.isNaN(demoExpiresMs) && demoExpiresMs <= nowMs);
   const isDemoActive = isEnrolled && isDemoEnrollment && !isDemoExpired;
   const shouldLockExtraModules = isDemoActive || isFreeOnlyMode;
-
-  useEffect(() => {
-    if (checkingAccess) return;
-    console.log('[campus-debug] sidebar state:', {
-      lessonsCount: lessons.length,
-      modules: moduleGroups.map((g) => ({
-        moduleNumber: g.moduleNumber,
-        count: g.total,
-      })),
-      isEnrolled,
-      isDemoEnrollment,
-      isDemoActive,
-      isFreeOnlyMode,
-      isDemoExpired,
-      activeLessonId,
-      expandedModules: Array.from(expandedModules),
-    });
-  }, [
-    checkingAccess,
-    lessons.length,
-    moduleGroups,
-    isEnrolled,
-    isDemoEnrollment,
-    isDemoActive,
-    isFreeOnlyMode,
-    isDemoExpired,
-    activeLessonId,
-    expandedModules,
-  ]);
   const isLessonLocked = useCallback(
     (lesson: LessonItem) => {
       if (isDemoActive) return !isLessonUnlockedInDemo(lesson);

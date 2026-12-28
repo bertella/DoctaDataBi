@@ -8,15 +8,14 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import { DEMO_FUNCTION_URL } from '../lib/supabase';
 import {
-  COURSE_SLUG,
   isValidEmail,
   isValidPhone,
   normalizePhone,
 } from '../lib/lessons';
 
 interface DemoSignupResponse {
+  ok?: boolean;
   error?: string;
   message?: string;
 }
@@ -32,7 +31,7 @@ export function DemoAccessForm({
   initialEmail = '',
   initialPhone = '',
   onSuccess,
-  submitLabel = 'Solicitar acceso demo',
+  submitLabel = 'Solicitar acceso demo (48 h)',
 }: DemoAccessFormProps) {
   const [email, setEmail] = useState(initialEmail);
   const [phone, setPhone] = useState(initialPhone);
@@ -60,16 +59,9 @@ export function DemoAccessForm({
       return;
     }
 
-    if (!DEMO_FUNCTION_URL) {
-      setError(
-        'Falta configurar la URL de alta de demo (VITE_DEMO_FUNCTION_URL) en las variables de entorno.'
-      );
-      return;
-    }
-
     setSubmitting(true);
     try {
-      const response = await fetch(DEMO_FUNCTION_URL, {
+      const response = await fetch('/api/demo', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -77,7 +69,6 @@ export function DemoAccessForm({
         body: JSON.stringify({
           email: cleanEmail,
           phone: cleanPhone,
-          course_slug: COURSE_SLUG,
         }),
       });
 
@@ -93,7 +84,7 @@ export function DemoAccessForm({
 
       setSuccessMessage(
         payload.message ||
-          '¡Listo! Revisá tu email para definir tu contraseña e ingresar al campus demo.'
+          'Revisá tu correo, te enviamos tu acceso por 48 horas'
       );
       onSuccess?.({ email: cleanEmail, phone: cleanPhone });
     } catch (err) {
