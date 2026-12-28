@@ -135,8 +135,9 @@ export interface LandingConfig {
   brandName: string;
   paymentMethodsText: string;
   /**
-   * ADVERTENCIA: mantener en `false` hasta contar con autorización expresa
-   * para mostrar logos de empresas donde trabajan alumnos.
+   * Controla la visibilidad del banner de logos de empresas en la landing.
+   * Activado a pedido del usuario; verificar que las marcas mostradas cuenten
+   * con respaldo real (alumnos o compras verificadas).
    */
   showCompanyLogos: boolean;
   stats: {
@@ -161,7 +162,7 @@ export const LANDING_CONFIG: LandingConfig = {
   brandName: 'DoctaDataBI',
   paymentMethodsText:
     'Pagos procesados de forma segura por Mercado Pago (crédito, débito y dinero en cuenta).',
-  showCompanyLogos: false,
+  showCompanyLogos: true,
   stats: {
     studentsCount: null,
   },

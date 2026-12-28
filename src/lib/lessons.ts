@@ -6,6 +6,7 @@ export { extractYoutubeId } from './youtube';
 export interface LessonItem {
   id: string;
   moduleNumber: number;
+  moduleTitle: string | null;
   lessonOrder: number;
   orderIndex: number;
   title: string;
@@ -13,6 +14,8 @@ export interface LessonItem {
   youtubeId: string | null;
   duration: string | null;
   isFree: boolean;
+  isDemo: boolean;
+  resourcesUrl: string | null;
 }
 
 type RawLessonRow = Record<string, unknown>;
@@ -83,9 +86,16 @@ function normalizeLesson(row: RawLessonRow, fallbackIndex: number): LessonItem {
         ? row.free
         : null;
 
+  const isDemo = row.is_demo === true;
+  const moduleTitle = toStringValue(row.module_title);
+  const rawResourcesUrl = toStringValue(row.resources_url);
+  const resourcesUrl =
+    rawResourcesUrl && isSafeHttpUrl(rawResourcesUrl) ? rawResourcesUrl : null;
+
   return {
     id: String(rawId),
     moduleNumber,
+    moduleTitle,
     lessonOrder,
     orderIndex,
     title,
@@ -93,27 +103,22 @@ function normalizeLesson(row: RawLessonRow, fallbackIndex: number): LessonItem {
     youtubeId: extractYoutubeId(rawYoutube),
     duration,
     isFree: explicitFree !== null ? explicitFree : moduleNumber <= 3,
+    isDemo,
+    resourcesUrl,
   };
 }
 
 /**
- * Deduplicates exact duplicate rows (same id, or same module + title + video ID)
- * so progress counters stay accurate.
+ * Deduplicates duplicate rows by primary id so no distinct lesson row
+ * returned by public.lessons is ever silently discarded.
  */
 function deduplicateLessons(items: LessonItem[]): LessonItem[] {
   const seenIds = new Set<string>();
-  const seenContentKeys = new Set<string>();
   const unique: LessonItem[] = [];
 
   for (const item of items) {
     if (seenIds.has(item.id)) continue;
-
-    const normalizedTitle = item.title.trim().toLowerCase().replace(/\s+/g, ' ');
-    const contentKey = `${item.moduleNumber}::${normalizedTitle}::${item.youtubeId ?? ''}`;
-    if (seenContentKeys.has(contentKey)) continue;
-
     seenIds.add(item.id);
-    seenContentKeys.add(contentKey);
     unique.push(item);
   }
 
@@ -124,11 +129,20 @@ export async function fetchLessons(): Promise<{
   lessons: LessonItem[];
   error: string | null;
 }> {
-  const { data, error } = await supabase
+  const { data, error, count, status, statusText } = await supabase
     .from('lessons')
-    .select('*')
+    .select('*', { count: 'exact' })
     .order('module_number', { ascending: true })
     .order('lesson_order', { ascending: true });
+
+  console.log('[campus-debug] public.lessons RAW response:', {
+    status,
+    statusText,
+    count,
+    rowsLength: Array.isArray(data) ? data.length : null,
+    error,
+    data,
+  });
 
   if (error) {
     return {
@@ -151,33 +165,267 @@ export async function fetchLessons(): Promise<{
       return a.id.localeCompare(b.id, undefined, { numeric: true });
     });
 
-  return { lessons: deduplicateLessons(normalized), error: null };
+  const deduplicated = deduplicateLessons(normalized);
+  const perModule = deduplicated.reduce<Record<number, number>>((acc, lesson) => {
+    acc[lesson.moduleNumber] = (acc[lesson.moduleNumber] ?? 0) + 1;
+    return acc;
+  }, {});
+  console.log('[campus-debug] public.lessons NORMALIZED:', {
+    supabaseCount: count,
+    rawRowsLength: rows.length,
+    normalizedLength: normalized.length,
+    deduplicatedLength: deduplicated.length,
+    perModule,
+  });
+
+  return { lessons: deduplicated, error: null };
 }
 
-export async function checkActiveEnrollment(email: string): Promise<{
+export const COURSE_SLUG = 'sql-desde-cero';
+
+export interface EnrollmentStatus {
   active: boolean;
+  expired: boolean;
+  isDemo: boolean;
+  expiresAt: string | null;
+  phone: string | null;
+  courseSlug: string | null;
   error: string | null;
-}> {
+}
+
+interface RawEnrollmentRow {
+  id?: unknown;
+  user_id?: unknown;
+  email?: unknown;
+  phone?: unknown;
+  course_slug?: unknown;
+  status?: unknown;
+  expires_at?: unknown;
+}
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function parseTimestampMs(raw: string): number {
+  const trimmed = raw.trim();
+  const direct = Date.parse(trimmed);
+  if (!Number.isNaN(direct)) return direct;
+  // Normalize Postgres space-separated timestamps (e.g. "2026-12-29 12:00:00+00")
+  return Date.parse(trimmed.replace(' ', 'T'));
+}
+
+export async function checkActiveEnrollment(
+  email: string,
+  userId?: string
+): Promise<EnrollmentStatus> {
   const cleanEmail = email.trim().toLowerCase();
-  if (!cleanEmail) {
-    return { active: false, error: 'No se encontró el email de la sesión.' };
-  }
+  const cleanUserId = userId?.trim() ?? '';
 
-  const { data, error } = await supabase
-    .from('enrollments')
-    .select('id, email, status')
-    .ilike('email', cleanEmail)
-    .eq('status', 'active')
-    .limit(1);
-
-  if (error) {
+  if (!cleanEmail && !cleanUserId) {
     return {
       active: false,
-      error: 'No pudimos verificar tu inscripción. Probá nuevamente en unos instantes.',
+      expired: false,
+      isDemo: false,
+      expiresAt: null,
+      phone: null,
+      courseSlug: null,
+      error: 'No se encontró el usuario de la sesión.',
     };
   }
 
-  return { active: Array.isArray(data) && data.length > 0, error: null };
+  const selectCols = 'id, user_id, email, phone, course_slug, status, expires_at';
+  const collectedRows: RawEnrollmentRow[] = [];
+  const seenRowKeys = new Set<string>();
+  let lastError: unknown = null;
+
+  const pushRows = (incoming: RawEnrollmentRow[]) => {
+    for (const row of incoming) {
+      const key =
+        row.id !== undefined && row.id !== null
+          ? `id:${String(row.id)}`
+          : `fallback:${String(row.user_id ?? '')}:${String(row.email ?? '')}:${String(row.course_slug ?? '')}:${String(row.expires_at ?? '')}`;
+      if (seenRowKeys.has(key)) continue;
+      seenRowKeys.add(key);
+      collectedRows.push(row);
+    }
+  };
+
+  if (cleanUserId && UUID_REGEX.test(cleanUserId)) {
+    const byUser = await supabase
+      .from('enrollments')
+      .select(selectCols)
+      .eq('user_id', cleanUserId)
+      .eq('status', 'active');
+
+    console.log('[campus-debug] public.enrollments by user_id RAW:', {
+      cleanUserId,
+      status: byUser.status,
+      statusText: byUser.statusText,
+      data: byUser.data,
+      error: byUser.error,
+    });
+
+    if (byUser.error) {
+      lastError = byUser.error;
+    } else if (Array.isArray(byUser.data)) {
+      pushRows(byUser.data as RawEnrollmentRow[]);
+    }
+  }
+
+  if (cleanEmail) {
+    const byEmail = await supabase
+      .from('enrollments')
+      .select(selectCols)
+      .ilike('email', cleanEmail)
+      .eq('status', 'active');
+
+    console.log('[campus-debug] public.enrollments by email RAW:', {
+      cleanEmail,
+      status: byEmail.status,
+      statusText: byEmail.statusText,
+      data: byEmail.data,
+      error: byEmail.error,
+    });
+
+    if (byEmail.error) {
+      lastError = byEmail.error;
+    } else if (Array.isArray(byEmail.data)) {
+      pushRows(byEmail.data as RawEnrollmentRow[]);
+    }
+  }
+
+  if (collectedRows.length === 0) {
+    const unfiltered = await supabase
+      .from('enrollments')
+      .select('*', { count: 'exact' });
+    console.log('[campus-debug] public.enrollments UNFILTERED diagnostic RAW:', {
+      status: unfiltered.status,
+      statusText: unfiltered.statusText,
+      count: unfiltered.count,
+      data: unfiltered.data,
+      error: unfiltered.error,
+    });
+  }
+
+  if (collectedRows.length === 0 && lastError) {
+    console.log('[campus-debug] checkActiveEnrollment error:', lastError);
+    return {
+      active: false,
+      expired: false,
+      isDemo: false,
+      expiresAt: null,
+      phone: null,
+      courseSlug: null,
+      error:
+        'No pudimos verificar tu inscripción. Probá nuevamente en unos instantes.',
+    };
+  }
+
+  // Prefer rows matching 'sql-desde-cero' (case/whitespace-insensitive),
+  // falling back to all active rows if course_slug is null/empty or legacy.
+  const matchingCourseRows = collectedRows.filter((row) => {
+    const slug = toStringValue(row.course_slug)?.toLowerCase();
+    return slug === COURSE_SLUG;
+  });
+  const candidateRows =
+    matchingCourseRows.length > 0 ? matchingCourseRows : collectedRows;
+
+  console.log('[campus-debug] public.enrollments collected/candidate:', {
+    collectedRows,
+    matchingCourseRows,
+    candidateRows,
+  });
+
+  if (candidateRows.length === 0) {
+    console.log('[campus-debug] checkActiveEnrollment: no active rows found', {
+      cleanEmail,
+      cleanUserId,
+    });
+    return {
+      active: false,
+      expired: false,
+      isDemo: false,
+      expiresAt: null,
+      phone: null,
+      courseSlug: null,
+      error: null,
+    };
+  }
+
+  // If the user has at least one active lifetime enrollment (expires_at IS NULL),
+  // prioritize it over any previous or concurrent demo enrollment row.
+  const lifetimeRow = candidateRows.find(
+    (row) =>
+      row.expires_at === null ||
+      row.expires_at === undefined ||
+      row.expires_at === ''
+  );
+
+  if (lifetimeRow) {
+    const result: EnrollmentStatus = {
+      active: true,
+      expired: false,
+      isDemo: false,
+      expiresAt: null,
+      phone: toStringValue(lifetimeRow.phone),
+      courseSlug: toStringValue(lifetimeRow.course_slug),
+      error: null,
+    };
+    console.log('[campus-debug] checkActiveEnrollment lifetime:', {
+      matchedRows: collectedRows.length,
+      candidateRows: candidateRows.length,
+      result,
+    });
+    return result;
+  }
+
+  // Otherwise choose the active demo enrollment with the latest expires_at timestamp.
+  let latestRow: RawEnrollmentRow | null = null;
+  let latestExpiresAt: string | null = null;
+  let latestMs = -Infinity;
+
+  for (const row of candidateRows) {
+    if (typeof row.expires_at !== 'string') continue;
+    const ms = parseTimestampMs(row.expires_at);
+    if (Number.isNaN(ms)) continue;
+    if (ms > latestMs) {
+      latestMs = ms;
+      latestExpiresAt = row.expires_at;
+      latestRow = row;
+    }
+  }
+
+  if (!latestExpiresAt || !latestRow) {
+    console.log('[campus-debug] checkActiveEnrollment: invalid expires_at rows', {
+      candidateRows,
+    });
+    return {
+      active: false,
+      expired: false,
+      isDemo: false,
+      expiresAt: null,
+      phone: null,
+      courseSlug: null,
+      error: null,
+    };
+  }
+
+  const isExpired = latestMs <= Date.now();
+  const result: EnrollmentStatus = {
+    active: !isExpired,
+    expired: isExpired,
+    isDemo: true,
+    expiresAt: latestExpiresAt,
+    phone: toStringValue(latestRow.phone),
+    courseSlug: toStringValue(latestRow.course_slug),
+    error: null,
+  };
+  console.log('[campus-debug] checkActiveEnrollment demo:', {
+    matchedRows: collectedRows.length,
+    candidateRows: candidateRows.length,
+    result,
+  });
+  return result;
 }
 
 function getProgressStorageKey(identifier: string): string {
@@ -357,6 +605,17 @@ export async function persistLessonProgress(params: {
 
 export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+}
+
+export function normalizePhone(phone: string): string {
+  return phone.trim().replace(/\s+/g, ' ');
+}
+
+export function isValidPhone(phone: string): boolean {
+  const trimmed = phone.trim();
+  if (!/^[+\d\s().-]+$/.test(trimmed)) return false;
+  const digits = trimmed.replace(/\D/g, '');
+  return digits.length >= 8 && digits.length <= 15;
 }
 
 export function isSafeHttpUrl(url: string): boolean {

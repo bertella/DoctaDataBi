@@ -4,9 +4,10 @@ import credicoopLogo from '../../assets/logos/credicoop.svg';
 import { LANDING_CONFIG } from '../../config/landing';
 
 /**
- * ADVERTENCIA: este componente permanece deshabilitado por defecto
- * (`LANDING_CONFIG.showCompanyLogos === false`) porque NO debe mostrarse
- * ningún logo de empresa sin autorización expresa o verificación de alumnos.
+ * Banner de empresas mostradas en la landing cuando
+ * `LANDING_CONFIG.showCompanyLogos === true`.
+ * Para sumar nuevas empresas reales, agregá el archivo SVG en
+ * `src/assets/logos/`, importalo arriba y sumalo a `COMPANIES`.
  */
 const COMPANIES = [
   { name: 'Arcor', src: arcorLogo, className: 'h-12 w-auto sm:h-14' },
@@ -34,6 +35,10 @@ export function CompanyLogosMarquee() {
             <span className="text-[#057642]">BI</span>
           </span>
         </h2>
+        <div
+          className="mx-auto mt-3 h-1 w-14 rounded-full bg-gradient-to-r from-[#0F172A] via-[#0A66C2] to-[#057642]"
+          aria-hidden="true"
+        />
       </div>
 
       <div className="marquee-wrapper relative mt-7 overflow-hidden">

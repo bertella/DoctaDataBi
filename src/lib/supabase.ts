@@ -15,6 +15,9 @@ export const CHECKOUT_FUNCTION_URL =
   import.meta.env.VITE_CHECKOUT_FUNCTION_URL?.trim() ||
   DEFAULT_CHECKOUT_FUNCTION_URL;
 
+export const DEMO_FUNCTION_URL =
+  import.meta.env.VITE_DEMO_FUNCTION_URL?.trim() || '';
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
     autoRefreshToken: true,

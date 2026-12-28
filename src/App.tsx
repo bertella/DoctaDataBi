@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
+import { DemoPage } from './pages/DemoPage';
 import { CampusPage } from './pages/CampusPage';
 import { Lesson41Page } from './pages/Lesson41Page';
 import { Lesson42Page } from './pages/Lesson42Page';
@@ -38,6 +39,7 @@ export default function App() {
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/demo" element={<DemoPage />} />
         <Route path="/campus" element={<CampusPage />} />
         <Route path="/campus/leccion-4-1" element={<Lesson41Page />} />
         <Route

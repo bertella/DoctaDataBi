@@ -16,8 +16,12 @@ import {
   ExternalLink,
   FileCode2,
   Loader2,
+  Lock,
+  LockOpen,
   LogOut,
+  Mail,
   Menu,
+  MessageCircle,
   Play,
   RefreshCw,
   Table2,
@@ -29,9 +33,11 @@ import {
   checkActiveEnrollment,
   fetchLessons,
   fetchUserLessonProgress,
+  isSafeHttpUrl,
   persistLessonProgress,
   type LessonItem,
 } from '../lib/lessons';
+import { LANDING_CONFIG, formatARS, isConfigured } from '../config/landing';
 import { CheckoutModal } from '../components/CheckoutModal';
 import { YouTubePlayer } from '../components/YouTubePlayer';
 import { BrandWordmark } from '../components/BrandWordmark';
@@ -294,6 +300,81 @@ const CONSULTAS_SIMPLES_LESSONS = [
   },
 ];
 
+function formatDemoRemaining(remainingMs: number): string {
+  const safeMs = Math.max(0, remainingMs);
+  const totalMinutes = Math.floor(safeMs / 60000);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  const seconds = Math.floor((safeMs % 60000) / 1000);
+
+  if (hours >= 24) {
+    const days = Math.floor(hours / 24);
+    const remHours = hours % 24;
+    return `${days}d ${remHours}h ${String(minutes).padStart(2, '0')}m`;
+  }
+  if (hours > 0) {
+    return `${hours}h ${String(minutes).padStart(2, '0')}m`;
+  }
+  return `${minutes}m ${String(seconds).padStart(2, '0')}s`;
+}
+
+function resolveWhatsappUrl(): string | null {
+  const envUrl = import.meta.env.VITE_WHATSAPP_URL?.trim();
+  if (envUrl && isSafeHttpUrl(envUrl)) return envUrl;
+  const configUrl = LANDING_CONFIG.contact.whatsappUrl;
+  if (isConfigured(configUrl) && isSafeHttpUrl(configUrl)) return configUrl;
+  return null;
+}
+
+function resolveSupportEmail(): string | null {
+  const email = LANDING_CONFIG.contact.supportEmail;
+  return isConfigured(email) ? email : null;
+}
+
+function isLessonUnlockedInDemo(lesson: LessonItem): boolean {
+  return lesson.moduleNumber <= 3 || lesson.isDemo;
+}
+
+function getLastLessonStorageKey(userId: string, email: string): string | null {
+  const identifier = (userId || email).trim().toLowerCase();
+  return identifier ? `doctadatabi_last_lesson_${identifier}` : null;
+}
+
+function readStoredLastLessonId(userId: string, email: string): string | null {
+  const key = getLastLessonStorageKey(userId, email);
+  if (!key) return null;
+  try {
+    const value = localStorage.getItem(key);
+    return value && value.trim().length > 0 ? value.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredLastLessonId(
+  userId: string,
+  email: string,
+  lessonId: string
+): void {
+  const key = getLastLessonStorageKey(userId, email);
+  if (!key) return;
+  try {
+    localStorage.setItem(key, lessonId);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function readUrlLessonId(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const value = new URLSearchParams(window.location.search).get('lesson');
+    return value && value.trim().length > 0 ? value.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function CampusPage() {
   const navigate = useNavigate();
 
@@ -301,6 +382,11 @@ export function CampusPage() {
   const [userId, setUserId] = useState<string>('');
   const [userEmail, setUserEmail] = useState<string>('');
   const [isEnrolled, setIsEnrolled] = useState(false);
+  const [isDemoEnrollment, setIsDemoEnrollment] = useState(false);
+  const [isFreeOnlyMode, setIsFreeOnlyMode] = useState(false);
+  const [demoExpiresAt, setDemoExpiresAt] = useState<string | null>(null);
+  const [demoExpired, setDemoExpired] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [accessError, setAccessError] = useState<string | null>(null);
 
   const [lessons, setLessons] = useState<LessonItem[]>([]);
@@ -337,6 +423,7 @@ export function CampusPage() {
   >(() => new Set(['agregacion', 'fecha', 'cadena', 'numericas']));
   const [activeSection, setActiveSection] = useState<CampusSection>('lesson');
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [lockedModuleName, setLockedModuleName] = useState<string | null>(null);
   const [certificateOpen, setCertificateOpen] = useState(false);
   const [scriptCopied, setScriptCopied] = useState(false);
   const [insertCopied, setInsertCopied] = useState(false);
@@ -346,22 +433,52 @@ export function CampusPage() {
     completedIdsRef.current = completedIds;
   }, [completedIds]);
 
+  useEffect(() => {
+    if (!lockedModuleName) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setLockedModuleName(null);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [lockedModuleName]);
+
   const loadCampusData = useCallback(async (uid: string, email: string) => {
     setCheckingAccess(true);
     setAccessError(null);
     setLessonsError(null);
 
-    const enrollmentResult = await checkActiveEnrollment(email);
+    const enrollmentResult = await checkActiveEnrollment(email, uid);
+    console.log('[campus-debug] loadCampusData enrollmentResult:', {
+      uid,
+      email,
+      enrollmentResult,
+    });
     if (enrollmentResult.error) {
+      console.log('[campus-debug] branch: error');
       setAccessError(enrollmentResult.error);
       setIsEnrolled(false);
+      setIsDemoEnrollment(false);
+      setIsFreeOnlyMode(false);
+      setDemoExpiresAt(null);
+      setDemoExpired(false);
       setCheckingAccess(false);
       return;
     }
 
     setIsEnrolled(enrollmentResult.active);
+    setIsDemoEnrollment(enrollmentResult.isDemo);
+    setDemoExpiresAt(enrollmentResult.expiresAt);
+    setDemoExpired(enrollmentResult.expired);
+    setNowMs(Date.now());
 
     if (enrollmentResult.active) {
+      console.log('[campus-debug] branch: active-enrollment', {
+        isDemo: enrollmentResult.isDemo,
+        expiresAt: enrollmentResult.expiresAt,
+      });
+      setIsFreeOnlyMode(false);
       const [lessonsResult, progressResult] = await Promise.all([
         fetchLessons(),
         fetchUserLessonProgress(uid, email),
@@ -372,16 +489,114 @@ export function CampusPage() {
       setCompletedIds(progressResult.completedIds);
 
       if (lessonsResult.lessons.length > 0) {
+        const allLessons = lessonsResult.lessons;
+        const unlockedLessons = enrollmentResult.isDemo
+          ? allLessons.filter((l) => isLessonUnlockedInDemo(l))
+          : allLessons;
+        const completedSet = new Set(progressResult.completedIds);
+
+        const urlLessonId = readUrlLessonId();
+        const storedLessonId = readStoredLastLessonId(uid, email);
+
+        const pickInitialLesson = (): LessonItem => {
+          if (urlLessonId) {
+            const fromUrl = unlockedLessons.find((l) => l.id === urlLessonId);
+            if (fromUrl) return fromUrl;
+          }
+          if (storedLessonId) {
+            const fromStorage = unlockedLessons.find((l) => l.id === storedLessonId);
+            if (fromStorage) return fromStorage;
+          }
+          const firstUncompleted = unlockedLessons.find(
+            (l) => !completedSet.has(l.id)
+          );
+          if (firstUncompleted) return firstUncompleted;
+          return unlockedLessons[0] ?? allLessons[0];
+        };
+
+        const defaultLesson = pickInitialLesson();
+
+        setActiveLessonId((prev) =>
+          prev && allLessons.some((l) => l.id === prev)
+            ? prev
+            : defaultLesson.id
+        );
+
+        if (enrollmentResult.isDemo) {
+          const demoModuleNumbers = Array.from(
+            new Set(unlockedLessons.map((l) => l.moduleNumber))
+          );
+          setExpandedModules((prev) => {
+            const next = new Set(prev);
+            if (demoModuleNumbers.length > 0) {
+              for (const modNum of demoModuleNumbers) next.add(modNum);
+            } else {
+              next.add(defaultLesson.moduleNumber);
+            }
+            return next;
+          });
+        } else {
+          setExpandedModules((prev) => {
+            if (prev.size > 0) return prev;
+            return new Set([defaultLesson.moduleNumber]);
+          });
+        }
+      }
+    } else if (!enrollmentResult.expired) {
+      console.log('[campus-debug] branch: free-only-fallback (enrollmentResult.active === false && !expired)');
+      // RLS may still return public/free lessons (is_free = true) even without an active enrollment.
+      const lessonsResult = await fetchLessons();
+      const hasFreeLessons = lessonsResult.lessons.some((l) => l.isFree);
+
+      if (hasFreeLessons) {
+        setIsFreeOnlyMode(true);
+        setIsEnrolled(true);
+        setLessons(lessonsResult.lessons);
+        setLessonsError(lessonsResult.error);
+        const firstFree =
+          lessonsResult.lessons.find((l) => l.isFree) ??
+          lessonsResult.lessons[0];
         setActiveLessonId((prev) =>
           prev && lessonsResult.lessons.some((l) => l.id === prev)
             ? prev
-            : lessonsResult.lessons[0].id
+            : firstFree.id
         );
+        setExpandedModules(new Set([firstFree.moduleNumber]));
+      } else {
+        setIsFreeOnlyMode(false);
+        setLessons([]);
       }
+    } else {
+      console.log('[campus-debug] branch: demo-expired');
+      setIsFreeOnlyMode(false);
+      setLessons([]);
     }
 
     setCheckingAccess(false);
   }, []);
+
+  useEffect(() => {
+    if (!demoExpiresAt || demoExpired) return;
+    const directMs = Date.parse(demoExpiresAt);
+    const expiresMs = Number.isNaN(directMs)
+      ? Date.parse(demoExpiresAt.trim().replace(' ', 'T'))
+      : directMs;
+    if (Number.isNaN(expiresMs)) return;
+
+    const tick = () => {
+      const current = Date.now();
+      setNowMs(current);
+      if (expiresMs <= current) {
+        setDemoExpired(true);
+        setIsEnrolled(false);
+      }
+    };
+
+    tick();
+    const intervalMs = expiresMs - Date.now() < 60 * 60 * 1000 ? 1000 : 30000;
+    const timer = window.setInterval(tick, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [demoExpiresAt, demoExpired]);
 
   useEffect(() => {
     let active = true;
@@ -439,8 +654,11 @@ export function CampusPage() {
         const doneCount = sortedItems.filter((l) =>
           completedIds.includes(l.id)
         ).length;
+        const moduleTitle =
+          sortedItems.find((l) => l.moduleTitle)?.moduleTitle ?? null;
         return {
           moduleNumber,
+          moduleTitle,
           lessons: sortedItems,
           total: sortedItems.length,
           done: doneCount,
@@ -464,6 +682,69 @@ export function CampusPage() {
     activeIndex >= 0 && activeIndex < orderedLessons.length - 1
       ? orderedLessons[activeIndex + 1]
       : null;
+
+  const firstDemoLesson = useMemo(
+    () => orderedLessons.find((l) => isLessonUnlockedInDemo(l)) ?? null,
+    [orderedLessons]
+  );
+
+  const directDemoExpiresMs = demoExpiresAt ? Date.parse(demoExpiresAt) : NaN;
+  const demoExpiresMs =
+    demoExpiresAt && Number.isNaN(directDemoExpiresMs)
+      ? Date.parse(demoExpiresAt.trim().replace(' ', 'T'))
+      : directDemoExpiresMs;
+  const demoRemainingMs =
+    isDemoEnrollment && !Number.isNaN(demoExpiresMs)
+      ? Math.max(0, demoExpiresMs - nowMs)
+      : null;
+  const isDemoExpired =
+    demoExpired ||
+    (isDemoEnrollment && !Number.isNaN(demoExpiresMs) && demoExpiresMs <= nowMs);
+  const isDemoActive = isEnrolled && isDemoEnrollment && !isDemoExpired;
+  const shouldLockExtraModules = isDemoActive || isFreeOnlyMode;
+
+  useEffect(() => {
+    if (checkingAccess) return;
+    console.log('[campus-debug] sidebar state:', {
+      lessonsCount: lessons.length,
+      modules: moduleGroups.map((g) => ({
+        moduleNumber: g.moduleNumber,
+        count: g.total,
+      })),
+      isEnrolled,
+      isDemoEnrollment,
+      isDemoActive,
+      isFreeOnlyMode,
+      isDemoExpired,
+      activeLessonId,
+      expandedModules: Array.from(expandedModules),
+    });
+  }, [
+    checkingAccess,
+    lessons.length,
+    moduleGroups,
+    isEnrolled,
+    isDemoEnrollment,
+    isDemoActive,
+    isFreeOnlyMode,
+    isDemoExpired,
+    activeLessonId,
+    expandedModules,
+  ]);
+  const isLessonLocked = useCallback(
+    (lesson: LessonItem) => {
+      if (isDemoActive) return !isLessonUnlockedInDemo(lesson);
+      if (isFreeOnlyMode) return !lesson.isFree;
+      return false;
+    },
+    [isDemoActive, isFreeOnlyMode]
+  );
+  const isActiveLessonLocked = Boolean(activeLesson && isLessonLocked(activeLesson));
+  const isDemoUrgent =
+    demoRemainingMs !== null && demoRemainingMs < 4 * 60 * 60 * 1000;
+  const whatsappUrl = resolveWhatsappUrl();
+  const supportEmail = resolveSupportEmail();
+  const formattedCoursePrice = `${formatARS(LANDING_CONFIG.course.priceARS)} ${LANDING_CONFIG.course.currency}`;
 
   const completedCount = useMemo(
     () => orderedLessons.filter((l) => completedIds.includes(l.id)).length,
@@ -507,6 +788,9 @@ export function CampusPage() {
       completed: boolean,
       reason: 'auto' | 'manual'
     ) => {
+      const targetLesson = orderedLessons.find((l) => l.id === lessonId);
+      if (targetLesson && isLessonLocked(targetLesson)) return;
+
       const current = completedIdsRef.current;
       const alreadyDone = current.includes(lessonId);
       if (completed && alreadyDone && reason === 'auto') return;
@@ -545,7 +829,7 @@ export function CampusPage() {
         setProgressNotice(null);
       }
     },
-    [userId, userEmail]
+    [userId, userEmail, isLessonLocked, orderedLessons]
   );
 
   const handleVideoEnded = useCallback(
@@ -570,6 +854,18 @@ export function CampusPage() {
   }
 
   function selectLesson(id: string) {
+    const targetLesson = orderedLessons.find((l) => l.id === id);
+    if (targetLesson) {
+      setExpandedModules((prev) => {
+        if (prev.has(targetLesson.moduleNumber)) return prev;
+        const next = new Set(prev);
+        next.add(targetLesson.moduleNumber);
+        return next;
+      });
+      if (!isLessonLocked(targetLesson)) {
+        writeStoredLastLessonId(userId, userEmail, id);
+      }
+    }
     setActiveSection('lesson');
     setActiveLessonId(id);
     setProgressNotice(null);
@@ -592,6 +888,11 @@ export function CampusPage() {
   }
 
   function selectSqlScript() {
+    if (shouldLockExtraModules) {
+      setSidebarOpen(false);
+      setLockedModuleName('Script SQL tienda_mysql.sql');
+      return;
+    }
     setActiveSection('sql-script');
     setProgressNotice(null);
     setSidebarOpen(false);
@@ -599,6 +900,11 @@ export function CampusPage() {
   }
 
   function selectInsertScript() {
+    if (shouldLockExtraModules) {
+      setSidebarOpen(false);
+      setLockedModuleName('Script INSERT de datos');
+      return;
+    }
     setActiveSection('insert-script');
     setProgressNotice(null);
     setSidebarOpen(false);
@@ -665,7 +971,7 @@ export function CampusPage() {
           </div>
 
           <span className="shrink-0 text-xs text-[#5E5E5E] tabular-nums">
-            4 guías
+            {shouldLockExtraModules ? '2 de 4' : '4 guías'}
           </span>
         </button>
 
@@ -680,7 +986,9 @@ export function CampusPage() {
               className={`flex w-full items-start gap-3.5 px-5 py-3.5 text-left transition-colors ${
                 activeSection === 'workbench-setup'
                   ? 'bg-[#EAF3FC] text-[#004182]'
-                  : 'bg-white text-[#191919] hover:bg-[#F8F7F4]'
+                  : shouldLockExtraModules
+                    ? 'border-l-[3px] border-l-[#057642] bg-emerald-50/40 text-[#191919] hover:bg-emerald-50/75'
+                    : 'bg-white text-[#191919] hover:bg-[#F8F7F4]'
               }`}
             >
               <span
@@ -693,15 +1001,23 @@ export function CampusPage() {
                 <Database className="h-4 w-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <p
-                  className={`text-sm font-semibold leading-snug ${
-                    activeSection === 'workbench-setup'
-                      ? 'text-[#004182]'
-                      : 'text-[#191919]'
-                  }`}
-                >
-                  Instalación de MySQL Workbench
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p
+                    className={`text-sm font-semibold leading-snug ${
+                      activeSection === 'workbench-setup'
+                        ? 'text-[#004182]'
+                        : 'text-[#191919]'
+                    }`}
+                  >
+                    Instalación de MySQL Workbench
+                  </p>
+                  {shouldLockExtraModules && (
+                    <LockOpen
+                      className="h-3.5 w-3.5 shrink-0 text-[#057642]"
+                      aria-label="Habilitado en tu demo"
+                    />
+                  )}
+                </div>
                 <p className="mt-0.5 text-xs text-[#5E5E5E]">
                   Guía en video y enlaces de descarga
                 </p>
@@ -714,7 +1030,9 @@ export function CampusPage() {
               className={`flex w-full items-start gap-3.5 px-5 py-3.5 text-left transition-colors ${
                 activeSection === 'database-guide'
                   ? 'bg-[#EAF3FC] text-[#004182]'
-                  : 'bg-white text-[#191919] hover:bg-[#F8F7F4]'
+                  : shouldLockExtraModules
+                    ? 'border-l-[3px] border-l-[#057642] bg-emerald-50/40 text-[#191919] hover:bg-emerald-50/75'
+                    : 'bg-white text-[#191919] hover:bg-[#F8F7F4]'
               }`}
             >
               <span
@@ -727,15 +1045,23 @@ export function CampusPage() {
                 <BookOpen className="h-4 w-4" />
               </span>
               <div className="min-w-0 flex-1">
-                <p
-                  className={`text-sm font-semibold leading-snug ${
-                    activeSection === 'database-guide'
-                      ? 'text-[#004182]'
-                      : 'text-[#191919]'
-                  }`}
-                >
-                  Metodología y base tienda_mysql
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p
+                    className={`text-sm font-semibold leading-snug ${
+                      activeSection === 'database-guide'
+                        ? 'text-[#004182]'
+                        : 'text-[#191919]'
+                    }`}
+                  >
+                    Metodología y base tienda_mysql
+                  </p>
+                  {shouldLockExtraModules && (
+                    <LockOpen
+                      className="h-3.5 w-3.5 shrink-0 text-[#057642]"
+                      aria-label="Habilitado en tu demo"
+                    />
+                  )}
+                </div>
                 <p className="mt-0.5 text-xs text-[#5E5E5E]">
                   DER y 8 tablas
                 </p>
@@ -746,32 +1072,44 @@ export function CampusPage() {
               type="button"
               onClick={selectSqlScript}
               className={`flex w-full items-start gap-3.5 px-5 py-3.5 text-left transition-colors ${
-                activeSection === 'sql-script'
-                  ? 'bg-[#EAF3FC] text-[#004182]'
-                  : 'bg-white text-[#191919] hover:bg-[#F8F7F4]'
+                shouldLockExtraModules
+                  ? 'bg-[#FAF9F7] text-[#5E5E5E] hover:bg-[#F1EFEA]'
+                  : activeSection === 'sql-script'
+                    ? 'bg-[#EAF3FC] text-[#004182]'
+                    : 'bg-white text-[#191919] hover:bg-[#F8F7F4]'
               }`}
             >
               <span
                 className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
-                  activeSection === 'sql-script'
-                    ? 'bg-[#0F172A] text-white'
-                    : 'bg-slate-100 text-[#0F172A]'
+                  shouldLockExtraModules
+                    ? 'bg-[#EFECE6] text-[#5E5E5E]'
+                    : activeSection === 'sql-script'
+                      ? 'bg-[#0F172A] text-white'
+                      : 'bg-slate-100 text-[#0F172A]'
                 }`}
               >
-                <FileCode2 className="h-4 w-4" />
+                {shouldLockExtraModules ? (
+                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <FileCode2 className="h-4 w-4" />
+                )}
               </span>
               <div className="min-w-0 flex-1">
                 <p
                   className={`text-sm font-semibold leading-snug ${
-                    activeSection === 'sql-script'
-                      ? 'text-[#004182]'
-                      : 'text-[#191919]'
+                    shouldLockExtraModules
+                      ? 'text-[#5E5E5E]'
+                      : activeSection === 'sql-script'
+                        ? 'text-[#004182]'
+                        : 'text-[#191919]'
                   }`}
                 >
                   Script SQL tienda_mysql.sql
                 </p>
                 <p className="mt-0.5 text-xs text-[#5E5E5E]">
-                  Descarga y guía para Workbench 9.2
+                  {shouldLockExtraModules
+                    ? 'Disponible en el curso completo'
+                    : 'Descarga y guía para Workbench 9.2'}
                 </p>
               </div>
             </button>
@@ -780,32 +1118,44 @@ export function CampusPage() {
               type="button"
               onClick={selectInsertScript}
               className={`flex w-full items-start gap-3.5 px-5 py-3.5 text-left transition-colors ${
-                activeSection === 'insert-script'
-                  ? 'bg-[#EAF3FC] text-[#004182]'
-                  : 'bg-white text-[#191919] hover:bg-[#F8F7F4]'
+                shouldLockExtraModules
+                  ? 'bg-[#FAF9F7] text-[#5E5E5E] hover:bg-[#F1EFEA]'
+                  : activeSection === 'insert-script'
+                    ? 'bg-[#EAF3FC] text-[#004182]'
+                    : 'bg-white text-[#191919] hover:bg-[#F8F7F4]'
               }`}
             >
               <span
                 className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
-                  activeSection === 'insert-script'
-                    ? 'bg-[#057642] text-white'
-                    : 'bg-emerald-50 text-[#057642]'
+                  shouldLockExtraModules
+                    ? 'bg-[#EFECE6] text-[#5E5E5E]'
+                    : activeSection === 'insert-script'
+                      ? 'bg-[#057642] text-white'
+                      : 'bg-emerald-50 text-[#057642]'
                 }`}
               >
-                <Table2 className="h-4 w-4" />
+                {shouldLockExtraModules ? (
+                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Table2 className="h-4 w-4" />
+                )}
               </span>
               <div className="min-w-0 flex-1">
                 <p
                   className={`text-sm font-semibold leading-snug ${
-                    activeSection === 'insert-script'
-                      ? 'text-[#004182]'
-                      : 'text-[#191919]'
+                    shouldLockExtraModules
+                      ? 'text-[#5E5E5E]'
+                      : activeSection === 'insert-script'
+                        ? 'text-[#004182]'
+                        : 'text-[#191919]'
                   }`}
                 >
                   Script INSERT de datos
                 </p>
                 <p className="mt-0.5 text-xs text-[#5E5E5E]">
-                  Carga inicial y guía de ejecución
+                  {shouldLockExtraModules
+                    ? 'Disponible en el curso completo'
+                    : 'Carga inicial y guía de ejecución'}
                 </p>
               </div>
             </button>
@@ -834,23 +1184,43 @@ export function CampusPage() {
           aria-controls={panelId}
           onClick={() => setConsultasSimplesExpanded((prev) => !prev)}
           className={`flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
-            nestedInModule
-              ? 'bg-[#EEF5F7] hover:bg-[#E2EEF2]'
-              : 'bg-[#FAF9F7] hover:bg-[#F1EFEA]'
+            shouldLockExtraModules
+              ? 'border-l-[3px] border-l-[#057642] bg-emerald-50/50 hover:bg-emerald-50/90'
+              : nestedInModule
+                ? 'bg-[#EEF5F7] hover:bg-[#E2EEF2]'
+                : 'bg-[#FAF9F7] hover:bg-[#F1EFEA]'
           }`}
         >
           <div className="flex min-w-0 items-center gap-2.5">
             <ChevronDown
-              className={`h-4 w-4 shrink-0 text-[#5E5E5E] transition-transform duration-200 ${
-                consultasSimplesExpanded ? 'rotate-180 text-[#00758F]' : ''
+              className={`h-4 w-4 shrink-0 transition-transform duration-200 ${
+                consultasSimplesExpanded
+                  ? shouldLockExtraModules
+                    ? 'rotate-180 text-[#057642]'
+                    : 'rotate-180 text-[#00758F]'
+                  : shouldLockExtraModules
+                    ? 'text-[#057642]'
+                    : 'text-[#5E5E5E]'
               }`}
             />
+            {shouldLockExtraModules && (
+              <LockOpen
+                className="h-3.5 w-3.5 shrink-0 text-[#057642]"
+                aria-label="Habilitado en tu demo"
+              />
+            )}
             <span className="truncate text-sm font-bold tracking-tight text-[#111827]">
               Consultas Simples
             </span>
           </div>
 
-          <span className="shrink-0 text-xs text-[#5E5E5E] tabular-nums">
+          <span
+            className={`shrink-0 text-xs tabular-nums ${
+              shouldLockExtraModules
+                ? 'font-semibold text-[#057642]'
+                : 'text-[#5E5E5E]'
+            }`}
+          >
             {CONSULTAS_SIMPLES_LESSONS.length} lecciones
           </span>
         </button>
@@ -888,7 +1258,57 @@ export function CampusPage() {
     );
   }
 
+  function renderLockedAccordion(
+    label: string,
+    lessonCount: number,
+    nestedInModule = false
+  ) {
+    return (
+      <div
+        className={
+          nestedInModule
+            ? 'border-t border-[#D9E2E8]'
+            : 'border-b border-[#E0DFDC]'
+        }
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setSidebarOpen(false);
+            setLockedModuleName(label);
+          }}
+          className={`flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
+            nestedInModule
+              ? 'bg-[#F5F4F0] hover:bg-[#ECEAE4]'
+              : 'bg-[#FAF9F7] hover:bg-[#F1EFEA]'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Lock
+              className="h-4 w-4 shrink-0 text-[#5E5E5E]"
+              aria-hidden="true"
+            />
+            <span className="truncate text-sm font-semibold tracking-tight text-[#5E5E5E]">
+              {label}
+            </span>
+          </div>
+
+          <span className="shrink-0 text-xs font-medium text-[#5E5E5E] tabular-nums">
+            {lessonCount} {lessonCount === 1 ? 'lección' : 'lecciones'}
+          </span>
+        </button>
+      </div>
+    );
+  }
+
   function renderOperadoresAccordion(nestedInModule = false) {
+    if (shouldLockExtraModules) {
+      return renderLockedAccordion(
+        'Operadores y Filtros',
+        OPERATOR_LESSONS.length,
+        nestedInModule
+      );
+    }
     const panelId = nestedInModule
       ? 'campus-operadores-filtros-module-panel'
       : 'campus-operadores-filtros-panel';
@@ -962,6 +1382,13 @@ export function CampusPage() {
   }
 
   function renderAgrupacionAccordion(nestedInModule = false) {
+    if (shouldLockExtraModules) {
+      return renderLockedAccordion(
+        'Agrupación',
+        GROUPING_LESSONS.length,
+        nestedInModule
+      );
+    }
     const panelId = nestedInModule
       ? 'campus-agrupacion-module-panel'
       : 'campus-agrupacion-panel';
@@ -1035,6 +1462,9 @@ export function CampusPage() {
   }
 
   function renderJoinsAccordion(nestedInModule = false) {
+    if (shouldLockExtraModules) {
+      return renderLockedAccordion('JOINS', JOINS_LESSONS.length, nestedInModule);
+    }
     const panelId = nestedInModule
       ? 'campus-joins-module-panel'
       : 'campus-joins-panel';
@@ -1108,6 +1538,13 @@ export function CampusPage() {
   }
 
   function renderSubconsultasAccordion(nestedInModule = false) {
+    if (shouldLockExtraModules) {
+      return renderLockedAccordion(
+        'Sub Consultas',
+        SUBQUERIES_LESSONS.length,
+        nestedInModule
+      );
+    }
     const panelId = nestedInModule
       ? 'campus-subconsultas-module-panel'
       : 'campus-subconsultas-panel';
@@ -1181,6 +1618,13 @@ export function CampusPage() {
   }
 
   function renderDmlAccordion(nestedInModule = false) {
+    if (shouldLockExtraModules) {
+      return renderLockedAccordion(
+        'DML Manipulación de Datos',
+        DML_LESSONS.length,
+        nestedInModule
+      );
+    }
     const panelId = nestedInModule
       ? 'campus-dml-module-panel'
       : 'campus-dml-panel';
@@ -1254,6 +1698,13 @@ export function CampusPage() {
   }
 
   function renderDdlAccordion(nestedInModule = false) {
+    if (shouldLockExtraModules) {
+      return renderLockedAccordion(
+        'Definición de Tablas',
+        DDL_LESSONS.length,
+        nestedInModule
+      );
+    }
     const panelId = nestedInModule
       ? 'campus-ddl-module-panel'
       : 'campus-ddl-panel';
@@ -1339,6 +1790,13 @@ export function CampusPage() {
   }
 
   function renderProceduresAccordion(nestedInModule = false) {
+    if (shouldLockExtraModules) {
+      return renderLockedAccordion(
+        'Procedimientos Almacenados',
+        PROCEDURES_LESSONS.length,
+        nestedInModule
+      );
+    }
     const panelId = nestedInModule
       ? 'campus-procedures-module-panel'
       : 'campus-procedures-panel';
@@ -1438,6 +1896,13 @@ export function CampusPage() {
   }
 
   function renderStoredFunctionsAccordion(nestedInModule = false) {
+    if (shouldLockExtraModules) {
+      return renderLockedAccordion(
+        'Funciones Almacenadas',
+        STORED_FUNCTIONS_LESSONS.length,
+        nestedInModule
+      );
+    }
     const panelId = nestedInModule
       ? 'campus-stored-functions-module-panel'
       : 'campus-stored-functions-panel';
@@ -1539,6 +2004,13 @@ export function CampusPage() {
   }
 
   function renderTriggersAccordion(nestedInModule = false) {
+    if (shouldLockExtraModules) {
+      return renderLockedAccordion(
+        'Triggers',
+        TRIGGERS_LESSONS.length,
+        nestedInModule
+      );
+    }
     const panelId = nestedInModule
       ? 'campus-triggers-module-panel'
       : 'campus-triggers-panel';
@@ -1641,6 +2113,9 @@ export function CampusPage() {
   }
 
   function renderViewsAccordion(nestedInModule = false) {
+    if (shouldLockExtraModules) {
+      return renderLockedAccordion('Vistas', VIEWS_LESSONS.length, nestedInModule);
+    }
     const panelId = nestedInModule
       ? 'campus-views-module-panel'
       : 'campus-views-panel';
@@ -1740,6 +2215,13 @@ export function CampusPage() {
   }
 
   function renderFunctionsAccordion(nestedInModule = false) {
+    if (shouldLockExtraModules) {
+      return renderLockedAccordion(
+        'Funciones',
+        FUNCTIONS_LESSONS.length,
+        nestedInModule
+      );
+    }
     const panelId = nestedInModule
       ? 'campus-functions-module-panel'
       : 'campus-functions-panel';
@@ -1919,7 +2401,7 @@ export function CampusPage() {
       <header className="sticky top-0 z-30 border-b border-[#E0DFDC] bg-white">
         <div className="flex h-16 items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            {isEnrolled && (
+            {isEnrolled && !isDemoExpired && (
               <button
                 type="button"
                 onClick={() => setSidebarOpen((prev) => !prev)}
@@ -1941,7 +2423,19 @@ export function CampusPage() {
           </div>
 
           <div className="flex items-center gap-4 shrink-0">
-            {isEnrolled && lessons.length > 0 && (
+            {isDemoActive && demoRemainingMs !== null && (
+              <div
+                className={`hidden items-center gap-1.5 text-xs font-semibold sm:flex ${
+                  isDemoUrgent ? 'text-amber-800' : 'text-[#0A66C2]'
+                }`}
+              >
+                <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="font-mono tabular-nums">
+                  Demo: {formatDemoRemaining(demoRemainingMs)}
+                </span>
+              </div>
+            )}
+            {isEnrolled && !isDemoExpired && !isDemoActive && lessons.length > 0 && (
               <div className="hidden items-center gap-3 text-xs text-[#5E5E5E] sm:flex">
                 <span className="tabular-nums">
                   {completedCount} de {lessons.length} completadas
@@ -1967,8 +2461,67 @@ export function CampusPage() {
         </div>
       </header>
 
-      {/* Non-enrolled or Error state */}
-      {!isEnrolled ? (
+      {/* Demo expired state */}
+      {isDemoExpired ? (
+        <main className="flex flex-1 items-center justify-center px-5 py-14 sm:px-6">
+          <div className="w-full max-w-lg rounded-xl border border-[#E0DFDC] bg-white p-7 shadow-sm sm:p-9">
+            <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
+              <Clock className="h-5 w-5" aria-hidden="true" />
+            </div>
+
+            <p className="mt-5 text-xs font-semibold text-amber-800">
+              Prueba finalizada
+            </p>
+            <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#191919]">
+              Tu acceso demo venció
+            </h1>
+            <p className="mt-2.5 text-sm leading-relaxed text-[#5E5E5E]">
+              El período de prueba asociado a <span className="font-medium text-[#191919]">{userEmail}</span> llegó a su fin. Para seguir avanzando con todas las clases, ejercicios prácticos y tu certificado, desbloqueá el acceso de por vida.
+            </p>
+
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              <button
+                type="button"
+                onClick={() => setCheckoutOpen(true)}
+                className="inline-flex items-center justify-center rounded-full bg-[#0A66C2] px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#004182] whitespace-nowrap"
+              >
+                Comprar curso completo ({formattedCoursePrice})
+              </button>
+              {whatsappUrl && (
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 rounded-full border border-[#057642] bg-emerald-50 px-5 py-2.5 text-sm font-semibold text-[#057642] transition-colors hover:bg-emerald-100 whitespace-nowrap"
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  <span>Hablar por WhatsApp</span>
+                </a>
+              )}
+              {!whatsappUrl && supportEmail && (
+                <a
+                  href={`mailto:${supportEmail}`}
+                  className="inline-flex items-center justify-center rounded-full border border-[#BDBCB8] bg-white px-5 py-2.5 text-sm font-semibold text-[#191919] transition-colors hover:bg-[#F4F2EE] whitespace-nowrap"
+                >
+                  Contactar por email
+                </a>
+              )}
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#ECEBE7] pt-4 text-xs text-[#5E5E5E]">
+              <span>¿Ya realizaste el pago?</span>
+              <button
+                type="button"
+                onClick={() => void loadCampusData(userId, userEmail)}
+                className="inline-flex items-center gap-1.5 font-semibold text-[#0A66C2] transition-colors hover:underline"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Volver a verificar acceso</span>
+              </button>
+            </div>
+          </div>
+        </main>
+      ) : !isEnrolled ? (
         <main className="flex flex-1 items-center justify-center px-5 py-14 sm:px-6">
           <div className="w-full max-w-lg rounded-xl border border-[#E0DFDC] bg-white p-7 shadow-sm sm:p-9">
             <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
@@ -1982,15 +2535,41 @@ export function CampusPage() {
             <h1 className="mt-5 text-2xl font-bold tracking-tight text-[#191919]">
               {accessError
                 ? 'No pudimos verificar tu acceso'
-                : 'Tu compra todavía se está procesando'}
+                : 'No encontramos una inscripción activa'}
             </h1>
             <p className="mt-2.5 text-sm leading-relaxed text-[#5E5E5E]">
               {accessError
                 ? accessError
-                : `No encontramos una inscripción activa para ${userEmail}. Si ya pagaste en Mercado Pago, aguardá un minuto y volvé a verificar.`}
+                : `No encontramos una inscripción vigente ni clases gratuitas habilitadas para ${userEmail}. Si ya pagaste en Mercado Pago, aguardá un minuto y volvé a verificar.`}
             </p>
 
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              <button
+                type="button"
+                onClick={() => setCheckoutOpen(true)}
+                className="inline-flex items-center justify-center rounded-full bg-[#0A66C2] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#004182] whitespace-nowrap"
+              >
+                Comprar acceso ({formattedCoursePrice})
+              </button>
+              {whatsappUrl && (
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 rounded-full border border-[#057642] bg-emerald-50 px-5 py-2.5 text-sm font-semibold text-[#057642] transition-colors hover:bg-emerald-100 whitespace-nowrap"
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  <span>Hablar por WhatsApp</span>
+                </a>
+              )}
+              {!whatsappUrl && supportEmail && (
+                <a
+                  href={`mailto:${supportEmail}`}
+                  className="inline-flex items-center justify-center rounded-full border border-[#BDBCB8] bg-white px-5 py-2.5 text-sm font-semibold text-[#191919] transition-colors hover:bg-[#F4F2EE] whitespace-nowrap"
+                >
+                  Contactar soporte
+                </a>
+              )}
               <button
                 type="button"
                 onClick={() => void loadCampusData(userId, userEmail)}
@@ -1998,13 +2577,6 @@ export function CampusPage() {
               >
                 <RefreshCw className="h-4 w-4" />
                 <span>Volver a verificar</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setCheckoutOpen(true)}
-                className="inline-flex items-center justify-center rounded-full bg-[#0A66C2] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#004182] whitespace-nowrap"
-              >
-                Comprar acceso ($15.000 ARS)
               </button>
             </div>
 
@@ -2084,7 +2656,16 @@ export function CampusPage() {
               className="flex-1 overflow-y-auto"
             >
               {moduleGroups.map((group) => {
-                const isExpanded = expandedModules.has(group.moduleNumber);
+                const isModuleFullyLocked =
+                  group.moduleNumber !== 4 &&
+                  group.lessons.length > 0 &&
+                  group.lessons.every((lesson) => isLessonLocked(lesson));
+                const moduleLabel = `Módulo ${String(group.moduleNumber).padStart(2, '0')}${
+                  group.moduleTitle ? ` · ${group.moduleTitle}` : ''
+                }`;
+                const isExpanded =
+                  !isModuleFullyLocked &&
+                  expandedModules.has(group.moduleNumber);
                 const isModuleComplete =
                   group.total > 0 && group.done === group.total;
                 const panelId = `campus-module-panel-${group.moduleNumber}`;
@@ -2094,19 +2675,55 @@ export function CampusPage() {
                     <div className="border-b border-[#E0DFDC] last:border-b-0">
                       <button
                         type="button"
-                        aria-expanded={isExpanded}
-                        aria-controls={panelId}
-                        onClick={() => toggleModuleAccordion(group.moduleNumber)}
-                        className="flex w-full items-center justify-between gap-3 bg-[#FAF9F7] px-5 py-3.5 text-left transition-colors hover:bg-[#F1EFEA]"
+                        aria-expanded={isModuleFullyLocked ? undefined : isExpanded}
+                        aria-controls={isModuleFullyLocked ? undefined : panelId}
+                        onClick={() => {
+                          if (isModuleFullyLocked) {
+                            setSidebarOpen(false);
+                            setLockedModuleName(moduleLabel);
+                            return;
+                          }
+                          toggleModuleAccordion(group.moduleNumber);
+                        }}
+                        className={`flex w-full items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors ${
+                          !isModuleFullyLocked && shouldLockExtraModules
+                            ? 'border-l-[3px] border-l-[#057642] bg-emerald-50/50 hover:bg-emerald-50/90'
+                            : 'bg-[#FAF9F7] hover:bg-[#F1EFEA]'
+                        }`}
                       >
                         <div className="flex min-w-0 items-center gap-2.5">
-                          <ChevronDown
-                            className={`h-4 w-4 shrink-0 text-[#5E5E5E] transition-transform duration-200 ${
-                              isExpanded ? 'rotate-180 text-[#0A66C2]' : ''
+                          {isModuleFullyLocked ? (
+                            <Lock
+                              className="h-4 w-4 shrink-0 text-[#5E5E5E]"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <>
+                              <ChevronDown
+                                className={`h-4 w-4 shrink-0 transition-transform duration-200 ${
+                                  isExpanded
+                                    ? shouldLockExtraModules
+                                      ? 'rotate-180 text-[#057642]'
+                                      : 'rotate-180 text-[#0A66C2]'
+                                    : shouldLockExtraModules
+                                      ? 'text-[#057642]'
+                                      : 'text-[#5E5E5E]'
+                                }`}
+                              />
+                              {shouldLockExtraModules && (
+                                <LockOpen
+                                  className="h-3.5 w-3.5 shrink-0 text-[#057642]"
+                                  aria-label="Habilitado en tu demo"
+                                />
+                              )}
+                            </>
+                          )}
+                          <span
+                            className={`truncate text-sm font-bold tracking-tight ${
+                              isModuleFullyLocked ? 'text-[#5E5E5E]' : 'text-[#191919]'
                             }`}
-                          />
-                          <span className="truncate text-sm font-bold tracking-tight text-[#191919]">
-                            Módulo {String(group.moduleNumber).padStart(2, '0')}
+                          >
+                            {moduleLabel}
                           </span>
                         </div>
 
@@ -2114,18 +2731,22 @@ export function CampusPage() {
                           <span className="text-[#5E5E5E] tabular-nums">
                             {group.total} {group.total === 1 ? 'clase' : 'clases'}
                           </span>
-                          <span aria-hidden="true" className="text-[#BDBCB8]">
-                            ·
-                          </span>
-                          <span
-                            className={`font-mono font-semibold tabular-nums ${
-                              isModuleComplete
-                                ? 'text-[#057642]'
-                                : 'text-[#5E5E5E]'
-                            }`}
-                          >
-                            {group.done}/{group.total}
-                          </span>
+                          {!isModuleFullyLocked && (
+                            <>
+                              <span aria-hidden="true" className="text-[#BDBCB8]">
+                                ·
+                              </span>
+                              <span
+                                className={`font-mono font-semibold tabular-nums ${
+                                  isModuleComplete
+                                    ? 'text-[#057642]'
+                                    : 'text-[#5E5E5E]'
+                                }`}
+                              >
+                                {group.done}/{group.total}
+                              </span>
+                            </>
+                          )}
                         </div>
                       </button>
 
@@ -2139,6 +2760,7 @@ export function CampusPage() {
                               activeSection === 'lesson' &&
                               lesson.id === activeLesson?.id;
                             const isDone = completedIds.includes(lesson.id);
+                            const isLocked = isLessonLocked(lesson);
 
                             return (
                               <button
@@ -2148,19 +2770,25 @@ export function CampusPage() {
                                 className={`flex w-full items-start gap-3.5 px-5 py-3.5 text-left transition-colors ${
                                   isActive
                                     ? 'bg-[#EAF3FC] text-[#191919]'
-                                    : 'text-[#333333] hover:bg-[#F8F7F4]'
+                                    : isLocked
+                                      ? 'bg-[#FAF9F7] text-[#5E5E5E] hover:bg-[#F1EFEA]'
+                                      : 'text-[#333333] hover:bg-[#F8F7F4]'
                                 }`}
                               >
                                 <span
                                   className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs ${
-                                    isDone
-                                      ? 'border-[#057642] bg-[#057642]/12 text-[#057642]'
-                                      : isActive
-                                        ? 'border-[#0A66C2] bg-[#0A66C2] text-white'
-                                        : 'border-[#BDBCB8] text-[#5E5E5E]'
+                                    isLocked
+                                      ? 'border-[#D4D3CF] bg-[#EFECE6] text-[#5E5E5E]'
+                                      : isDone
+                                        ? 'border-[#057642] bg-[#057642]/12 text-[#057642]'
+                                        : isActive
+                                          ? 'border-[#0A66C2] bg-[#0A66C2] text-white'
+                                          : 'border-[#BDBCB8] text-[#5E5E5E]'
                                   }`}
                                 >
-                                  {isDone ? (
+                                  {isLocked ? (
+                                    <Lock className="h-3 w-3" aria-hidden="true" />
+                                  ) : isDone ? (
                                     <Check className="h-3.5 w-3.5" />
                                   ) : isActive ? (
                                     <Play className="h-3 w-3 fill-current" />
@@ -2174,12 +2802,16 @@ export function CampusPage() {
                                 <div className="min-w-0 flex-1">
                                   <p
                                     className={`text-sm font-medium leading-snug ${
-                                      isActive ? 'font-semibold text-[#004182]' : 'text-[#191919]'
+                                      isLocked
+                                        ? 'text-[#5E5E5E]'
+                                        : isActive
+                                          ? 'font-semibold text-[#004182]'
+                                          : 'text-[#191919]'
                                     }`}
                                   >
                                     {lesson.title}
                                   </p>
-                                  <div className="mt-1 flex items-center gap-2 text-xs text-[#5E5E5E]">
+                                  <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-[#5E5E5E]">
                                     <span className="font-mono tabular-nums">
                                       Clase {lesson.lessonOrder}
                                     </span>
@@ -2191,14 +2823,28 @@ export function CampusPage() {
                                         </span>
                                       </>
                                     )}
-                                    {lesson.isFree && (
+                                    {isLocked ? (
+                                      <>
+                                        <span aria-hidden="true">·</span>
+                                        <span className="font-medium text-[#5E5E5E]">
+                                          Curso completo
+                                        </span>
+                                      </>
+                                    ) : isDemoActive && isLessonUnlockedInDemo(lesson) ? (
+                                      <>
+                                        <span aria-hidden="true">·</span>
+                                        <span className="font-medium text-[#0A66C2]">
+                                          {lesson.isDemo ? 'Demo' : 'Habilitada'}
+                                        </span>
+                                      </>
+                                    ) : lesson.isFree ? (
                                       <>
                                         <span aria-hidden="true">·</span>
                                         <span className="font-medium text-[#057642]">
                                           Gratis
                                         </span>
                                       </>
-                                    )}
+                                    ) : null}
                                   </div>
                                 </div>
                               </button>
@@ -2251,7 +2897,23 @@ export function CampusPage() {
 
             {orderedLessons.length > 0 && (
               <div className="border-t border-[#E0DFDC] bg-[#FAF9F7] p-4">
-                {progressPercent === 100 ? (
+                {isDemoActive ? (
+                  <div className="space-y-3">
+                    <p className="text-xs leading-relaxed text-[#5E5E5E]">
+                      Estás usando el <span className="font-semibold text-[#191919]">acceso demo</span>. Comprá el curso para desbloquear todas las clases y tu certificado.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSidebarOpen(false);
+                        setCheckoutOpen(true);
+                      }}
+                      className="flex w-full items-center justify-center rounded-full bg-[#0A66C2] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#004182]"
+                    >
+                      Desbloquear curso completo
+                    </button>
+                  </div>
+                ) : progressPercent === 100 ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -2277,6 +2939,34 @@ export function CampusPage() {
 
           {/* Main Video Stage */}
           <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
+            {isDemoActive && demoRemainingMs !== null && (
+              <div
+                role="status"
+                className={`mx-auto mb-5 flex max-w-4xl flex-col gap-3 rounded-xl border px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between ${
+                  isDemoUrgent
+                    ? 'border-amber-200 bg-amber-50 text-amber-950'
+                    : 'border-[#C8DCF2] bg-[#EAF3FC] text-[#004182]'
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <p>
+                    Acceso demo activo · Te quedan{' '}
+                    <span className="font-mono font-semibold tabular-nums">
+                      {formatDemoRemaining(demoRemainingMs)}
+                    </span>
+                    .
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCheckoutOpen(true)}
+                  className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#0A66C2] px-4 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#004182] whitespace-nowrap"
+                >
+                  Comprar curso completo
+                </button>
+              </div>
+            )}
             {activeSection === 'workbench-setup' ? (
               <div className="mx-auto max-w-4xl space-y-5">
                 <div className="overflow-hidden rounded-xl border border-[#E0DFDC] bg-black shadow-sm">
@@ -2488,20 +3178,39 @@ export function CampusPage() {
                   </div>
                   <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#E0DFDC] pt-6">
                     <p className="text-base text-[#4B4B4B]">
-                      Siguiente paso: descargá el script y creá <span className="font-mono font-semibold text-[#191919]">tienda_mysql</span> en MySQL Workbench 9.2.
+                      {shouldLockExtraModules ? (
+                        <>
+                          La descarga del script SQL y los datos de <span className="font-mono font-semibold text-[#191919]">tienda_mysql</span> están incluidos en el curso completo.
+                        </>
+                      ) : (
+                        <>
+                          Siguiente paso: descargá el script y creá <span className="font-mono font-semibold text-[#191919]">tienda_mysql</span> en MySQL Workbench 9.2.
+                        </>
+                      )}
                     </p>
                     <button
                       type="button"
                       onClick={selectSqlScript}
-                      className="inline-flex items-center gap-2 rounded-full bg-[#0A66C2] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#004182] whitespace-nowrap"
+                      className={`inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold transition-colors whitespace-nowrap ${
+                        shouldLockExtraModules
+                          ? 'border border-[#BDBCB8] bg-[#FAF9F7] text-[#191919] hover:bg-[#F1EFEA]'
+                          : 'bg-[#0A66C2] text-white hover:bg-[#004182]'
+                      }`}
                     >
-                      <span>Ir al script SQL</span>
-                      <ChevronRight className="h-4 w-4" />
+                      {shouldLockExtraModules && (
+                        <Lock className="h-4 w-4 shrink-0 text-[#5E5E5E]" aria-hidden="true" />
+                      )}
+                      <span>
+                        {shouldLockExtraModules
+                          ? 'Desbloquear script SQL'
+                          : 'Ir al script SQL'}
+                      </span>
+                      {!shouldLockExtraModules && <ChevronRight className="h-4 w-4" />}
                     </button>
                   </div>
                 </div>
               </div>
-            ) : activeSection === 'sql-script' ? (
+            ) : activeSection === 'sql-script' && !shouldLockExtraModules ? (
               <div className="mx-auto max-w-5xl space-y-6">
                 {/* Walkthrough video: CREATE & INSERT */}
                 <div className="overflow-hidden rounded-xl border border-[#E0DFDC] bg-white shadow-sm">
@@ -2664,7 +3373,7 @@ export function CampusPage() {
                   </div>
                 </div>
               </div>
-            ) : activeSection === 'insert-script' ? (
+            ) : activeSection === 'insert-script' && !shouldLockExtraModules ? (
               <div className="mx-auto max-w-5xl space-y-6">
                 {/* Walkthrough video: CREATE & INSERT */}
                 <div className="overflow-hidden rounded-xl border border-[#E0DFDC] bg-white shadow-sm">
@@ -2828,6 +3537,92 @@ export function CampusPage() {
                   )}
                 </div>
               </div>
+            ) : (activeSection === 'sql-script' || activeSection === 'insert-script') && shouldLockExtraModules ? (
+              <div className="mx-auto max-w-3xl">
+                <div className="rounded-xl border border-[#E0DFDC] bg-white p-7 text-center sm:p-10">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#F4F2EE] text-[#5E5E5E]">
+                    <Lock className="h-6 w-6" aria-hidden="true" />
+                  </div>
+                  <p className="mt-4 font-mono text-xs font-semibold uppercase tracking-wide text-[#0A66C2]">
+                    Materiales del curso completo
+                  </p>
+                  <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#191919]">
+                    {activeSection === 'sql-script'
+                      ? 'Script SQL tienda_mysql.sql'
+                      : 'Script INSERT de datos'}
+                  </h1>
+                  <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-[#5E5E5E] sm:text-base">
+                    En la versión gratuita podés acceder a la guía de Instalación de MySQL Workbench y a la Metodología de la base de datos. Con el curso completo desbloqueás la descarga de los scripts SQL e INSERT.
+                  </p>
+                  <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row sm:flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setCheckoutOpen(true)}
+                      className="inline-flex items-center justify-center rounded-full bg-[#0A66C2] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#004182] whitespace-nowrap"
+                    >
+                      Comprar curso completo ({formattedCoursePrice})
+                    </button>
+                    {whatsappUrl && (
+                      <a
+                        href={whatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-2 rounded-full border border-[#057642] bg-emerald-50 px-5 py-3 text-sm font-semibold text-[#057642] transition-colors hover:bg-emerald-100 whitespace-nowrap"
+                      >
+                        <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                        <span>Hablar por WhatsApp</span>
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : activeLesson && isActiveLessonLocked ? (
+              <div className="mx-auto max-w-3xl">
+                <div className="rounded-xl border border-[#E0DFDC] bg-white p-7 text-center sm:p-10">
+                  <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#F4F2EE] text-[#5E5E5E]">
+                    <Lock className="h-6 w-6" aria-hidden="true" />
+                  </div>
+                  <p className="mt-4 font-mono text-xs font-semibold text-[#0A66C2] tabular-nums">
+                    Módulo {String(activeLesson.moduleNumber).padStart(2, '0')} · Clase {activeLesson.lessonOrder}
+                  </p>
+                  <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#191919]">
+                    {activeLesson.title}
+                  </h1>
+                  <p className="mx-auto mt-3 max-w-xl text-sm leading-relaxed text-[#5E5E5E] sm:text-base">
+                    Esta clase forma parte del curso completo. Con tu compra de pago único desbloqueás todos los módulos, ejercicios prácticos, proyecto final y certificado de por vida.
+                  </p>
+
+                  <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row sm:flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setCheckoutOpen(true)}
+                      className="inline-flex items-center justify-center rounded-full bg-[#0A66C2] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#004182] whitespace-nowrap"
+                    >
+                      Comprar curso completo ({formattedCoursePrice})
+                    </button>
+                    {whatsappUrl && (
+                      <a
+                        href={whatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-2 rounded-full border border-[#057642] bg-emerald-50 px-5 py-3 text-sm font-semibold text-[#057642] transition-colors hover:bg-emerald-100 whitespace-nowrap"
+                      >
+                        <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                        <span>Hablar por WhatsApp</span>
+                      </a>
+                    )}
+                    {firstDemoLesson && (
+                      <button
+                        type="button"
+                        onClick={() => selectLesson(firstDemoLesson.id)}
+                        className="inline-flex items-center justify-center rounded-full border border-[#BDBCB8] bg-white px-5 py-3 text-sm font-medium text-[#191919] transition-colors hover:bg-[#F4F2EE] whitespace-nowrap"
+                      >
+                        Volver a una clase demo
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
             ) : activeLesson ? (
               <div className="mx-auto max-w-4xl space-y-5">
                 <YouTubePlayer
@@ -2879,12 +3674,17 @@ export function CampusPage() {
                             <span className="tabular-nums">{activeLesson.duration}</span>
                           </>
                         )}
-                        {activeLesson.isFree && (
+                        {isDemoActive && activeLesson.isDemo ? (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-medium text-[#0A66C2]">Clase demo</span>
+                          </>
+                        ) : activeLesson.isFree ? (
                           <>
                             <span aria-hidden="true">·</span>
                             <span className="font-medium text-[#057642]">Abierta</span>
                           </>
-                        )}
+                        ) : null}
                       </div>
                       <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#191919] sm:text-3xl">
                         {activeLesson.title}
@@ -2920,6 +3720,20 @@ export function CampusPage() {
                     </p>
                   )}
 
+                  {activeLesson.resourcesUrl && (
+                    <div className="mt-4">
+                      <a
+                        href={activeLesson.resourcesUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-2 rounded-full border border-[#0A66C2] bg-[#EAF3FC]/60 px-4 py-2 text-xs font-semibold text-[#0A66C2] transition-colors hover:bg-[#EAF3FC]"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Abrir recursos de la clase</span>
+                      </a>
+                    </div>
+                  )}
+
                   <div className="mt-6 flex flex-col gap-3 border-t border-[#E0DFDC] pt-5 sm:flex-row sm:items-center sm:justify-between">
                     {previousLesson ? (
                       <button
@@ -2928,6 +3742,9 @@ export function CampusPage() {
                         className="inline-flex items-center gap-2 rounded-full border border-[#BDBCB8] bg-white px-4 py-2 text-sm font-medium text-[#191919] transition-colors hover:bg-[#F4F2EE]"
                       >
                         <ChevronLeft className="h-4 w-4 shrink-0" />
+                        {isLessonLocked(previousLesson) && (
+                          <Lock className="h-3.5 w-3.5 shrink-0 text-[#5E5E5E]" aria-hidden="true" />
+                        )}
                         <span className="max-w-[220px] truncate">
                           Anterior: {previousLesson.title}
                         </span>
@@ -2940,8 +3757,15 @@ export function CampusPage() {
                       <button
                         type="button"
                         onClick={() => selectLesson(nextLesson.id)}
-                        className="inline-flex items-center justify-center gap-2 rounded-full border border-[#0A66C2] bg-white px-4 py-2 text-sm font-semibold text-[#0A66C2] transition-colors hover:bg-[#EAF3FC]"
+                        className={`inline-flex items-center justify-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors ${
+                          isLessonLocked(nextLesson)
+                            ? 'border-[#BDBCB8] bg-[#FAF9F7] text-[#5E5E5E] hover:bg-[#F1EFEA]'
+                            : 'border-[#0A66C2] bg-white text-[#0A66C2] hover:bg-[#EAF3FC]'
+                        }`}
                       >
+                        {isLessonLocked(nextLesson) && (
+                          <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        )}
                         <span className="max-w-[220px] truncate">
                           Siguiente: {nextLesson.title}
                         </span>
@@ -2959,6 +3783,94 @@ export function CampusPage() {
               </div>
             )}
           </main>
+        </div>
+      )}
+
+      {lockedModuleName && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="locked-module-modal-title"
+          onClick={() => setLockedModuleName(null)}
+        >
+          <div
+            className="relative w-full max-w-md rounded-2xl border border-[#E0DFDC] bg-white p-6 text-center shadow-xl sm:p-7"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setLockedModuleName(null)}
+              aria-label="Cerrar ventana"
+              className="absolute right-4 top-4 rounded-full p-1.5 text-[#5E5E5E] transition-colors hover:bg-[#F4F2EE] hover:text-[#191919]"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#F4F2EE] text-[#5E5E5E]">
+              <Lock className="h-6 w-6" aria-hidden="true" />
+            </div>
+
+            <p className="mt-4 font-mono text-xs font-semibold uppercase tracking-wide text-[#0A66C2]">
+              {isDemoActive ? 'Acceso demo' : 'Contenido del curso completo'}
+            </p>
+            <h2
+              id="locked-module-modal-title"
+              className="mt-1.5 text-xl font-bold tracking-tight text-[#191919]"
+            >
+              {lockedModuleName}
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-[#5E5E5E]">
+              {lockedModuleName.toLowerCase().includes('script')
+                ? 'En la versión gratuita podés ver Instalación de MySQL Workbench y Metodología. Con el curso completo desbloqueás los scripts descargables, todos los módulos avanzados, ejercicios prácticos y tu certificado de por vida.'
+                : isDemoActive
+                  ? 'Tu demo incluye los Módulos 01, 02, 03 y Consultas Simples. Con el curso completo desbloqueás este módulo, los scripts descargables, todos los ejercicios prácticos, proyecto final y certificado de por vida.'
+                  : 'Este contenido forma parte del curso completo. Con tu compra de pago único desbloqueás todas las clases, scripts descargables, ejercicios prácticos y tu certificado de por vida.'}
+            </p>
+
+            <div className="mt-6 flex flex-col gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setLockedModuleName(null);
+                  setCheckoutOpen(true);
+                }}
+                className="inline-flex w-full items-center justify-center rounded-full bg-[#0A66C2] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-[#004182]"
+              >
+                Comprar curso completo ({formattedCoursePrice})
+              </button>
+
+              {whatsappUrl && (
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#057642] bg-emerald-50 px-5 py-2.5 text-sm font-semibold text-[#057642] transition-colors hover:bg-emerald-100"
+                >
+                  <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                  <span>Hablar por WhatsApp</span>
+                </a>
+              )}
+
+              {!whatsappUrl && supportEmail && (
+                <a
+                  href={`mailto:${supportEmail}`}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[#BDBCB8] bg-white px-5 py-2.5 text-sm font-semibold text-[#191919] transition-colors hover:bg-[#F4F2EE]"
+                >
+                  <Mail className="h-4 w-4" aria-hidden="true" />
+                  <span>Contactar por email</span>
+                </a>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setLockedModuleName(null)}
+                className="mt-1 rounded-full px-4 py-2 text-xs font-medium text-[#5E5E5E] transition-colors hover:bg-[#F4F2EE] hover:text-[#191919]"
+              >
+                {isDemoActive ? 'Seguir en la demo' : 'Cerrar'}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
