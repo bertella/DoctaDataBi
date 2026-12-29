@@ -103,9 +103,8 @@ export function BrandWordmark({
       <span
         className={`font-display ${textSize} font-extrabold leading-none tracking-tight`}
       >
-        <span className="text-[#0F172A]">Docta</span>
-        <span className="text-[#0A66C2]">Data</span>
-        <span className="text-[#057642]">BI</span>
+        <span className="text-[#0F172A]">DoctaData</span>
+        <span className="text-[#EA580C]">BI</span>
       </span>
     </span>
   );

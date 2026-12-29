@@ -30,13 +30,12 @@ export function CompanyLogosMarquee() {
         <h2 className="text-lg font-bold tracking-tight text-[#0F172A] sm:text-2xl">
           Empresas donde trabajan alumnos y profesionales que eligieron{' '}
           <span className="whitespace-nowrap">
-            <span className="text-[#0F172A]">Docta</span>
-            <span className="text-[#0A66C2]">Data</span>
-            <span className="text-[#057642]">BI</span>
+            <span className="text-[#0F172A]">DoctaData</span>
+            <span className="text-[#EA580C]">BI</span>
           </span>
         </h2>
         <div
-          className="mx-auto mt-3 h-1 w-14 rounded-full bg-gradient-to-r from-[#0F172A] via-[#0A66C2] to-[#057642]"
+          className="mx-auto mt-3 h-1 w-14 rounded-full bg-gradient-to-r from-[#0F172A] to-[#EA580C]"
           aria-hidden="true"
         />
       </div>

@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import { LANDING_CONFIG, isConfigured } from '../../config/landing';
 
 export function Testimonials() {
   const { testimonials } = LANDING_CONFIG;
+  const [failedPhotoIds, setFailedPhotoIds] = useState<Record<string, boolean>>({});
 
   if (testimonials.length === 0) return null;
 
@@ -19,7 +21,7 @@ export function Testimonials() {
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {testimonials.map((item) => {
-          const hasPhoto = isConfigured(item.photoUrl);
+          const hasPhoto = isConfigured(item.photoUrl) && !failedPhotoIds[item.id];
           const hasDate = isConfigured(item.date);
           const hasLinkedIn = isConfigured(item.linkedinUrl);
 
@@ -33,16 +35,20 @@ export function Testimonials() {
                   {hasPhoto ? (
                     <img
                       src={item.photoUrl}
-                      alt={item.name}
+                      alt={`Foto de ${item.name}`}
                       loading="lazy"
                       decoding="async"
-                      width={44}
-                      height={44}
-                      className="h-11 w-11 shrink-0 rounded-full border border-[#E0DFDC] object-cover"
+                      referrerPolicy="no-referrer"
+                      width={48}
+                      height={48}
+                      onError={() =>
+                        setFailedPhotoIds((prev) => ({ ...prev, [item.id]: true }))
+                      }
+                      className="h-12 w-12 shrink-0 rounded-full border border-[#E0DFDC] object-cover object-top"
                     />
                   ) : (
                     <div
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sm font-bold ${item.avatarBg}`}
+                      className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full text-sm font-bold ${item.avatarBg}`}
                       aria-hidden="true"
                     >
                       {item.initials}

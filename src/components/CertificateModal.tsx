@@ -170,7 +170,7 @@ function renderCertificateCanvas(params: {
   }
   ctx.restore();
 
-  // Multi-tone DoctaDataBI wordmark
+  // Two-tone DoctaDataBI wordmark matching the icon
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   ctx.font = '800 44px "Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
@@ -178,14 +178,10 @@ function renderCertificateCanvas(params: {
   const wordY = iconY + badgeSize / 2 + 2;
 
   ctx.fillStyle = '#0F172A';
-  ctx.fillText('Docta', cursorX, wordY);
-  cursorX += ctx.measureText('Docta').width;
+  ctx.fillText('DoctaData', cursorX, wordY);
+  cursorX += ctx.measureText('DoctaData').width;
 
-  ctx.fillStyle = '#0A66C2';
-  ctx.fillText('Data', cursorX, wordY);
-  cursorX += ctx.measureText('Data').width;
-
-  ctx.fillStyle = '#057642';
+  ctx.fillStyle = '#EA580C';
   ctx.fillText('BI', cursorX, wordY);
 
   // Subtitle eyebrow

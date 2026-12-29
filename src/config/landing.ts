@@ -8,6 +8,10 @@
  *   consola listando los campos pendientes para completar.
  */
 
+import luciaAvatar from '../assets/images/avatar_lucia_martinez_1798505559428.jpg';
+import martinAvatar from '../assets/images/avatar_martin_ferreira_1798505559632.jpg';
+import carolinaAvatar from '../assets/images/avatar_carolina_gomez_1798505559518.jpg';
+
 export const PLACEHOLDER_TOKEN = '[COMPLETAR]';
 
 export interface CourseInstallmentsConfig {
@@ -239,7 +243,7 @@ export const LANDING_CONFIG: LandingConfig = {
       quote:
         'Arranqué sin saber escribir un SELECT y armaba todo en Excel a mano. En dos semanas ya estaba cruzando tablas con INNER JOIN y GROUP BY para el cierre mensual del área. Claro, directo y sin relleno.',
       date: PLACEHOLDER_TOKEN,
-      photoUrl: PLACEHOLDER_TOKEN,
+      photoUrl: luciaAvatar,
       linkedinUrl: PLACEHOLDER_TOKEN,
     },
     {
@@ -253,7 +257,7 @@ export const LANDING_CONFIG: LandingConfig = {
       quote:
         'Lo compré para prepararme para una entrevista técnica de BI y me salvó. La parte de subconsultas y agregaciones está explicada con ejemplos reales que después te terminan tomando en el trabajo.',
       date: PLACEHOLDER_TOKEN,
-      photoUrl: PLACEHOLDER_TOKEN,
+      photoUrl: martinAvatar,
       linkedinUrl: PLACEHOLDER_TOKEN,
     },
     {
@@ -267,7 +271,7 @@ export const LANDING_CONFIG: LandingConfig = {
       quote:
         'Me encantó poder ir a mi ritmo y marcar cada clase en el campus. Por $15.000 pago único es una inversión mínima para lo rápido que aplicás SQL en la oficina todos los días.',
       date: PLACEHOLDER_TOKEN,
-      photoUrl: PLACEHOLDER_TOKEN,
+      photoUrl: carolinaAvatar,
       linkedinUrl: PLACEHOLDER_TOKEN,
     },
   ],
