@@ -34,14 +34,15 @@ export function Hero({ onBuy }: HeroProps) {
       <div className="grid items-stretch gap-8 p-6 sm:p-8 lg:grid-cols-12 lg:gap-10 lg:p-10">
         <div className="flex flex-col justify-center lg:col-span-6">
           <p className="text-sm font-semibold text-[#057642]">
-            Curso práctico de SQL · 100% online
+            Curso de SQL · 90% práctico · 100% online
           </p>
           <h1 className="mt-3 text-[clamp(2rem,3.6vw,3.15rem)] font-bold leading-[1.08] tracking-tight text-[#191919]">
             Aprendé SQL para analizar datos reales y dejá de depender de Excel
           </h1>
           <p className="mt-4 max-w-xl text-base leading-relaxed text-[#5E5E5E] sm:text-[17px]">
-            Empezás desde cero y avanzás paso a paso por 10 módulos hasta dominar SELECT,
-            JOINs, agrupaciones y subconsultas aplicadas al trabajo real de datos y BI.
+            Empezás desde cero y avanzás paso a paso por {course.modulesCount} módulos en
+            un curso 90% práctico hasta dominar SELECT, JOINs, agrupaciones y subconsultas
+            aplicadas al trabajo real de datos y BI.
           </p>
 
           <div className="mt-6">

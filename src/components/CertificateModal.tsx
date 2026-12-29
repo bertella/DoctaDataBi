@@ -223,7 +223,7 @@ function renderCertificateCanvas(params: {
 
   ctx.fillStyle = '#0F172A';
   ctx.font = '700 40px "Plus Jakarta Sans", system-ui, sans-serif';
-  ctx.fillText('SQL desde cero en 10 módulos', width / 2, 676);
+  ctx.fillText('SQL desde cero en 16 módulos', width / 2, 676);
 
   ctx.fillStyle = '#5E5E5E';
   ctx.font = '400 22px "DM Sans", system-ui, sans-serif';
@@ -429,7 +429,7 @@ export function CertificateModal({
             <p className="mt-4 text-sm text-[#4B4B4B]">
               por haber completado el 100% del curso{' '}
               <span className="font-bold text-[#0F172A]">
-                SQL desde cero en 10 módulos
+                SQL desde cero en 16 módulos
               </span>
             </p>
             <p className="mt-1 text-xs text-[#5E5E5E] tabular-nums">

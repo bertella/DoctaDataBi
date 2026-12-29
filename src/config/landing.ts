@@ -174,7 +174,7 @@ export const LANDING_CONFIG: LandingConfig = {
     title: 'Curso de SQL desde cero',
     priceARS: 14900,
     currency: 'ARS',
-    modulesCount: 10,
+    modulesCount: 16,
     installments: {
       enabled: false,
       count: 0,
@@ -195,9 +195,9 @@ export const LANDING_CONFIG: LandingConfig = {
   },
   seo: {
     siteUrl: PLACEHOLDER_TOKEN,
-    title: 'DoctaDataBI — Curso de SQL desde cero en 10 módulos',
+    title: 'DoctaDataBI — Curso de SQL desde cero en 16 módulos',
     description:
-      'Curso de SQL desde cero, 100% online para Argentina. 10 módulos prácticos, acceso de por vida y pago único con Mercado Pago.',
+      'Curso de SQL desde cero, 90% práctico y 100% online para Argentina. 16 módulos, acceso de por vida y pago único con Mercado Pago.',
     ogImage: '/og-image.jpg',
     locale: 'es_AR',
   },
@@ -224,7 +224,7 @@ export const LANDING_CONFIG: LandingConfig = {
     linkedinUrl: PLACEHOLDER_TOKEN,
     credentials: [PLACEHOLDER_TOKEN],
   },
-  modules: Array.from({ length: 10 }, (_, idx) => ({
+  modules: Array.from({ length: 16 }, (_, idx) => ({
     number: idx + 1,
     title: PLACEHOLDER_TOKEN,
     duration: PLACEHOLDER_TOKEN,
@@ -475,7 +475,7 @@ export function getMissingConfigFields(config: LandingConfig = LANDING_CONFIG): 
     missing.push('instructor (name, role, bio, photoUrl, linkedinUrl, credentials)');
   }
   if (getVisibleModules(config).length === 0) {
-    missing.push('modules[0..9] (temario completo oculto hasta completar)');
+    missing.push('modules[0..15] (temario completo oculto hasta completar)');
   }
   if (!isGuaranteeVisible(config)) {
     missing.push('guarantee (deshabilitada / días y condiciones pendientes)');

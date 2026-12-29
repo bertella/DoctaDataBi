@@ -23,7 +23,7 @@ export function Pricing({ onBuy }: PricingProps) {
 
   const checklist = [
     `Los ${course.modulesCount} módulos completos en video`,
-    'Ejercicios prácticos paso a paso',
+    'Enfoque 90% práctico paso a paso',
     'Proyecto real para tu portafolio',
     isConfigured(course.certificateType)
       ? `Certificado de finalización (${course.certificateType})`

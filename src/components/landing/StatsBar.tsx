@@ -19,6 +19,11 @@ export function StatsBar() {
       label: 'Módulos progresivos',
       valueClassName: 'text-[#191919]',
     },
+    {
+      value: '90%',
+      label: 'Práctico con casos reales',
+      valueClassName: 'text-[#0A66C2]',
+    },
   ];
 
   if (isConfigured(course.totalVideoHours)) {

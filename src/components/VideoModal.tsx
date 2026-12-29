@@ -105,7 +105,7 @@ export function VideoModal({ lesson, onClose, onBuyClick }: VideoModalProps) {
         <div className="flex flex-col gap-4 border-t border-[#E0DFDC] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <p className="text-sm text-[#5E5E5E] sm:max-w-lg">
             {lesson.description ||
-              '¿Te sirvió esta clase? Accedé a los 10 módulos completos con un solo pago.'}
+              '¿Te sirvió esta clase? Accedé a los 16 módulos completos (90% práctico) con un solo pago.'}
           </p>
           <button
             type="button"

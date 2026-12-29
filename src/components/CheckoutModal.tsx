@@ -138,7 +138,9 @@ export function CheckoutModal({
         </div>
 
         <div className="mt-5 flex items-baseline justify-between border-y border-[#E0DFDC] py-4">
-          <span className="text-sm text-[#4B4B4B]">Curso completo (10 módulos)</span>
+          <span className="text-sm text-[#4B4B4B]">
+            Curso completo ({LANDING_CONFIG.course.modulesCount} módulos · 90% práctico)
+          </span>
           <span className="font-mono text-xl font-semibold text-[#191919] tabular-nums">
             {formatARS(LANDING_CONFIG.course.priceARS)} {LANDING_CONFIG.course.currency}
           </span>

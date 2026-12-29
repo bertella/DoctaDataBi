@@ -18,8 +18,8 @@ export function FinalCta({ onBuy }: FinalCtaProps) {
           Empezá hoy a resolver consultas SQL con confianza
         </h2>
         <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
-          {course.modulesCount} módulos prácticos, acceso de por vida y un solo pago en
-          pesos argentinos.
+          {course.modulesCount} módulos (90% práctico), acceso de por vida y un solo pago
+          en pesos argentinos.
         </p>
 
         <div className="mt-6 flex flex-col items-center justify-center gap-4 sm:flex-row sm:gap-5">
