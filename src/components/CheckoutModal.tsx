@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowRight, Loader2, ShieldCheck, X } from 'lucide-react';
-import { CHECKOUT_FUNCTION_URL } from '../lib/supabase';
 import { isSafeHttpUrl, isValidEmail } from '../lib/lessons';
 import { LANDING_CONFIG, formatARS } from '../config/landing';
+
+const CHECKOUT_ENDPOINT =
+  import.meta.env.VITE_CHECKOUT_FUNCTION_URL?.trim() || '/api/checkout';
 
 interface CheckoutModalProps {
   open: boolean;
@@ -13,6 +15,7 @@ interface CheckoutModalProps {
 interface CheckoutResponse {
   init_point?: string;
   sandbox_init_point?: string;
+  mode?: 'production' | 'sandbox';
   error?: string;
   message?: string;
 }
@@ -64,7 +67,7 @@ export function CheckoutModal({
 
     setSubmitting(true);
     try {
-      const response = await fetch(CHECKOUT_FUNCTION_URL, {
+      const response = await fetch(CHECKOUT_ENDPOINT, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -82,7 +85,10 @@ export function CheckoutModal({
         );
       }
 
-      const redirectUrl = payload.sandbox_init_point || payload.init_point;
+      const useSandbox = payload.mode === 'sandbox';
+      const redirectUrl = useSandbox
+        ? payload.sandbox_init_point
+        : payload.init_point;
       if (!redirectUrl || !isSafeHttpUrl(redirectUrl)) {
         throw new Error(
           'El servicio de pago no devolvió una URL válida. Probá de nuevo en unos segundos.'
