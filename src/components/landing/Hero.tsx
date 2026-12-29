@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ShieldCheck } from 'lucide-react';
+import { ArrowRight, ShieldCheck } from 'lucide-react';
 import heroSqlImg from '../../assets/images/hero-sql-workspace.jpg';
 import {
   LANDING_CONFIG,
   formatARS,
   isConfigured,
   isGuaranteeVisible,
+  isPromoActive,
 } from '../../config/landing';
 import { trackEvent } from '../../lib/analytics';
 import { BuyButton } from './BuyButton';
@@ -23,6 +24,7 @@ export function Hero({ onBuy }: HeroProps) {
   const showInstallments =
     course.installments.enabled && isConfigured(course.installments.text);
   const showGuarantee = isGuaranteeVisible();
+  const promoActive = isPromoActive();
 
   return (
     <section
@@ -43,6 +45,18 @@ export function Hero({ onBuy }: HeroProps) {
           </p>
 
           <div className="mt-6">
+            {promoActive && course.promo.originalPriceARS && (
+              <div className="mb-1 flex flex-wrap items-center gap-2">
+                <span className="font-mono text-sm text-[#5E5E5E] line-through tabular-nums">
+                  {formatARS(course.promo.originalPriceARS)} {course.currency}
+                </span>
+                {isConfigured(course.promo.label) && (
+                  <span className="inline-flex items-center rounded-full bg-[#057642] px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-white">
+                    {course.promo.label}
+                  </span>
+                )}
+              </div>
+            )}
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span className="font-mono text-3xl font-semibold tracking-tight text-[#191919] tabular-nums">
                 {formatARS(course.priceARS)} {course.currency}
@@ -59,12 +73,21 @@ export function Hero({ onBuy }: HeroProps) {
           </div>
 
           <div className="mt-6 flex flex-col items-start gap-3">
-            <BuyButton
-              onBuy={onBuy}
-              location="hero"
-              label="Quiero empezar ahora"
-              className="w-full sm:w-auto"
-            />
+            <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+              <BuyButton
+                onBuy={onBuy}
+                location="hero"
+                label="Quiero empezar ahora"
+                className="w-full sm:w-auto"
+              />
+              <Link
+                to="/demo"
+                className="inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-[#0A66C2] bg-white px-5 py-3.5 text-sm font-semibold text-[#0A66C2] transition-colors hover:bg-[#EAF3FC] sm:w-auto whitespace-nowrap"
+              >
+                <span>Solicitar DEMO GRATIS</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
             <p className="text-xs leading-relaxed text-[#5E5E5E]">
               Pagás con Mercado Pago · Activás tu cuenta por email al acreditarse · Sin
               renovaciones

@@ -28,6 +28,8 @@ import { FinalCta } from '../components/landing/FinalCta';
 import { Footer } from '../components/landing/Footer';
 import { StickyBuyBar } from '../components/landing/StickyBuyBar';
 import { BuyButton } from '../components/landing/BuyButton';
+import { AnnouncementBar } from '../components/landing/AnnouncementBar';
+import { PromoPopup } from '../components/landing/PromoPopup';
 
 function buildStructuredData(): Array<Record<string, unknown>> {
   const { brandName, course, seo, instructor, reviewsMeta } = LANDING_CONFIG;
@@ -193,6 +195,7 @@ export function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[#F4F2EE] text-[#191919]">
+      <AnnouncementBar />
       <header className="sticky top-0 z-30 border-b border-[#E0DFDC] bg-white/95 backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-6 px-5 sm:px-6 lg:px-8">
           <Link to="/" className="shrink-0 whitespace-nowrap">
@@ -380,6 +383,7 @@ export function LandingPage() {
       <StickyBuyBar onBuy={openCheckout} />
 
       <CheckoutModal open={checkoutOpen} onClose={() => setCheckoutOpen(false)} />
+      <PromoPopup suppressed={checkoutOpen} />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowRight, Loader2, ShieldCheck, X } from 'lucide-react';
 import { CHECKOUT_FUNCTION_URL } from '../lib/supabase';
 import { isSafeHttpUrl, isValidEmail } from '../lib/lessons';
+import { LANDING_CONFIG, formatARS } from '../config/landing';
 
 interface CheckoutModalProps {
   open: boolean;
@@ -139,7 +140,7 @@ export function CheckoutModal({
         <div className="mt-5 flex items-baseline justify-between border-y border-[#E0DFDC] py-4">
           <span className="text-sm text-[#4B4B4B]">Curso completo (10 módulos)</span>
           <span className="font-mono text-xl font-semibold text-[#191919] tabular-nums">
-            $15.000 ARS
+            {formatARS(LANDING_CONFIG.course.priceARS)} {LANDING_CONFIG.course.currency}
           </span>
         </div>
 

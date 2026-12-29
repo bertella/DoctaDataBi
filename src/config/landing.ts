@@ -168,7 +168,7 @@ export const LANDING_CONFIG: LandingConfig = {
   },
   course: {
     title: 'Curso de SQL desde cero',
-    priceARS: 15000,
+    priceARS: 14900,
     currency: 'ARS',
     modulesCount: 10,
     installments: {
@@ -183,10 +183,10 @@ export const LANDING_CONFIG: LandingConfig = {
     lastUpdated: PLACEHOLDER_TOKEN,
     certificateType: PLACEHOLDER_TOKEN,
     promo: {
-      enabled: false,
-      originalPriceARS: null,
+      enabled: true,
+      originalPriceARS: 29800,
       endsAt: null,
-      label: PLACEHOLDER_TOKEN,
+      label: '50% OFF',
     },
   },
   seo: {
@@ -445,7 +445,8 @@ export function isSampleLessonVisible(config: LandingConfig = LANDING_CONFIG): b
 
 export function isPromoActive(config: LandingConfig = LANDING_CONFIG): boolean {
   const { promo } = config.course;
-  if (!promo.enabled || !promo.originalPriceARS || !promo.endsAt) return false;
+  if (!promo.enabled || !promo.originalPriceARS) return false;
+  if (!promo.endsAt) return true;
   const endsAtMs = Date.parse(promo.endsAt);
   if (Number.isNaN(endsAtMs)) return false;
   return endsAtMs > Date.now();

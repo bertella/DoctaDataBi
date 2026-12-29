@@ -4,15 +4,61 @@ import {
   ArrowRight,
   CheckCircle2,
   Loader2,
-  Phone,
   ShieldCheck,
   X,
 } from 'lucide-react';
-import {
-  isValidEmail,
-  isValidPhone,
-  normalizePhone,
-} from '../lib/lessons';
+import { isValidEmail, isValidPhone } from '../lib/lessons';
+
+interface CountryCodeOption {
+  iso: string;
+  flag: string;
+  dialCode: string;
+  name: string;
+  placeholder: string;
+}
+
+const COUNTRY_CODES: CountryCodeOption[] = [
+  { iso: 'AR', flag: '🇦🇷', dialCode: '+54', name: 'Argentina', placeholder: '9 351 123 4567' },
+  { iso: 'MX', flag: '🇲🇽', dialCode: '+52', name: 'México', placeholder: '55 1234 5678' },
+  { iso: 'CL', flag: '🇨🇱', dialCode: '+56', name: 'Chile', placeholder: '9 1234 5678' },
+  { iso: 'UY', flag: '🇺🇾', dialCode: '+598', name: 'Uruguay', placeholder: '99 123 456' },
+  { iso: 'CO', flag: '🇨🇴', dialCode: '+57', name: 'Colombia', placeholder: '300 123 4567' },
+  { iso: 'PE', flag: '🇵🇪', dialCode: '+51', name: 'Perú', placeholder: '912 345 678' },
+  { iso: 'PY', flag: '🇵🇾', dialCode: '+595', name: 'Paraguay', placeholder: '981 123 456' },
+  { iso: 'BO', flag: '🇧🇴', dialCode: '+591', name: 'Bolivia', placeholder: '7123 4567' },
+  { iso: 'EC', flag: '🇪🇨', dialCode: '+593', name: 'Ecuador', placeholder: '99 123 4567' },
+  { iso: 'VE', flag: '🇻🇪', dialCode: '+58', name: 'Venezuela', placeholder: '412 123 4567' },
+  { iso: 'ES', flag: '🇪🇸', dialCode: '+34', name: 'España', placeholder: '612 345 678' },
+  { iso: 'BR', flag: '🇧🇷', dialCode: '+55', name: 'Brasil', placeholder: '11 91234 5678' },
+  { iso: 'US', flag: '🇺🇸', dialCode: '+1', name: 'Estados Unidos', placeholder: '305 123 4567' },
+  { iso: 'CA', flag: '🇨🇦', dialCode: '+1', name: 'Canadá', placeholder: '416 123 4567' },
+  { iso: 'CR', flag: '🇨🇷', dialCode: '+506', name: 'Costa Rica', placeholder: '8123 4567' },
+  { iso: 'PA', flag: '🇵🇦', dialCode: '+507', name: 'Panamá', placeholder: '6123 4567' },
+  { iso: 'GT', flag: '🇬🇹', dialCode: '+502', name: 'Guatemala', placeholder: '5123 4567' },
+  { iso: 'SV', flag: '🇸🇻', dialCode: '+503', name: 'El Salvador', placeholder: '7123 4567' },
+  { iso: 'HN', flag: '🇭🇳', dialCode: '+504', name: 'Honduras', placeholder: '9123 4567' },
+  { iso: 'NI', flag: '🇳🇮', dialCode: '+505', name: 'Nicaragua', placeholder: '8123 4567' },
+  { iso: 'DO', flag: '🇩🇴', dialCode: '+1809', name: 'República Dominicana', placeholder: '555 1234' },
+  { iso: 'CU', flag: '🇨🇺', dialCode: '+53', name: 'Cuba', placeholder: '5 123 4567' },
+  { iso: 'PT', flag: '🇵🇹', dialCode: '+351', name: 'Portugal', placeholder: '912 345 678' },
+  { iso: 'IT', flag: '🇮🇹', dialCode: '+39', name: 'Italia', placeholder: '312 345 6789' },
+  { iso: 'FR', flag: '🇫🇷', dialCode: '+33', name: 'Francia', placeholder: '6 12 34 56 78' },
+  { iso: 'DE', flag: '🇩🇪', dialCode: '+49', name: 'Alemania', placeholder: '151 12345678' },
+  { iso: 'GB', flag: '🇬🇧', dialCode: '+44', name: 'Reino Unido', placeholder: '7700 900123' },
+];
+
+function formatInternationalPhone(dialCode: string, rawInput: string): string {
+  const trimmed = rawInput.trim();
+  const dialDigits = dialCode.replace(/\D/g, '');
+  let localDigits = trimmed.replace(/\D/g, '');
+
+  // If the user pasted a full number including "+<dialCode>", avoid duplicating the prefix.
+  if (trimmed.startsWith('+') && localDigits.startsWith(dialDigits)) {
+    localDigits = localDigits.slice(dialDigits.length);
+  }
+
+  return localDigits ? `${dialCode}${localDigits}` : '';
+}
 
 interface DemoSignupResponse {
   ok?: boolean;
@@ -34,10 +80,15 @@ export function DemoAccessForm({
   submitLabel = 'Solicitar acceso demo (48 h)',
 }: DemoAccessFormProps) {
   const [email, setEmail] = useState(initialEmail);
+  const [countryIso, setCountryIso] = useState('AR');
   const [phone, setPhone] = useState(initialPhone);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  const selectedCountry =
+    COUNTRY_CODES.find((country) => country.iso === countryIso) ??
+    COUNTRY_CODES[0];
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -45,14 +96,17 @@ export function DemoAccessForm({
     setSuccessMessage(null);
 
     const cleanEmail = email.trim().toLowerCase();
-    const cleanPhone = normalizePhone(phone);
+    const formattedPhone = formatInternationalPhone(
+      selectedCountry.dialCode,
+      phone
+    );
 
     if (!isValidEmail(cleanEmail)) {
       setError('Ingresá un correo electrónico válido para activar tu demo.');
       return;
     }
 
-    if (!isValidPhone(cleanPhone)) {
+    if (!formattedPhone || !isValidPhone(formattedPhone)) {
       setError(
         'Ingresá un número de teléfono o WhatsApp válido (entre 8 y 15 dígitos).'
       );
@@ -68,7 +122,7 @@ export function DemoAccessForm({
         },
         body: JSON.stringify({
           email: cleanEmail,
-          phone: cleanPhone,
+          phone: formattedPhone,
         }),
       });
 
@@ -86,7 +140,7 @@ export function DemoAccessForm({
         payload.message ||
           'Revisá tu correo, te enviamos tu acceso por 48 horas'
       );
-      onSuccess?.({ email: cleanEmail, phone: cleanPhone });
+      onSuccess?.({ email: cleanEmail, phone: formattedPhone });
     } catch (err) {
       const message =
         err instanceof Error
@@ -134,16 +188,31 @@ export function DemoAccessForm({
         <p className="mt-1 text-xs leading-relaxed text-[#5E5E5E]">
           Lo usamos por si necesitás ayuda para ingresar o consultar dudas durante tu prueba.
         </p>
-        <div className="relative mt-1.5">
-          <Phone
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5E5E5E]"
-            aria-hidden="true"
-          />
+        <div className="mt-1.5 flex items-stretch gap-2">
+          <select
+            id="demo-country-code"
+            name="countryCode"
+            aria-label="Código de país"
+            disabled={submitting}
+            value={countryIso}
+            onChange={(e) => {
+              setCountryIso(e.target.value);
+              if (error) setError(null);
+            }}
+            className="w-[126px] shrink-0 rounded-lg border border-[#BDBCB8] bg-white px-2.5 py-3 text-sm font-medium text-[#191919] transition-colors focus:border-[#0A66C2] focus:outline-none disabled:bg-[#F4F2EE] disabled:opacity-70 sm:w-[134px]"
+          >
+            {COUNTRY_CODES.map((country) => (
+              <option key={country.iso} value={country.iso} title={country.name}>
+                {country.flag} {country.iso} {country.dialCode}
+              </option>
+            ))}
+          </select>
+
           <input
             id="demo-phone"
             name="phone"
             type="tel"
-            autoComplete="tel"
+            autoComplete="tel-national"
             inputMode="tel"
             required
             disabled={submitting}
@@ -152,8 +221,8 @@ export function DemoAccessForm({
               setPhone(e.target.value);
               if (error) setError(null);
             }}
-            placeholder="+54 9 351 123 4567"
-            className="block w-full rounded-lg border border-[#BDBCB8] bg-white py-3 pl-10 pr-4 text-sm text-[#191919] placeholder:text-[#767676] transition-colors focus:border-[#0A66C2] focus:outline-none disabled:bg-[#F4F2EE] disabled:opacity-70"
+            placeholder={selectedCountry.placeholder}
+            className="block min-w-0 flex-1 rounded-lg border border-[#BDBCB8] bg-white px-4 py-3 text-sm text-[#191919] placeholder:text-[#767676] transition-colors focus:border-[#0A66C2] focus:outline-none disabled:bg-[#F4F2EE] disabled:opacity-70"
           />
         </div>
       </div>
